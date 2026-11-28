@@ -1,27 +1,43 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notium — App de notas en Markdown local-first para PC, Android y web</title>
-<meta name="description" content="Notium es una app de notas en Markdown local-first: tus notas son archivos .md en tu dispositivo, enlazadas entre sí y sincronizadas entre PC, Android y web.">
+<title>Notium — Local-first Markdown notes app for PC, Android and web</title>
+<meta name="description" content="Notium is a local-first Markdown notes app: your notes are .md files on your device, linked together and synced across PC, Android and web.">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://arturomoradev.github.io/Notium/">
+<link rel="alternate" hreflang="en" href="https://arturomoradev.github.io/Notium/">
+<link rel="alternate" hreflang="es" href="https://arturomoradev.github.io/Notium/es/">
+<link rel="alternate" hreflang="x-default" href="https://arturomoradev.github.io/Notium/">
+<script>
+  // First visit: follow the browser language. A choice made with the switcher wins; crawlers are never redirected.
+  (function () {
+    var cur = document.documentElement.lang, want;
+    try { want = localStorage.getItem("notium-lang"); } catch (e) {}
+    if (!want) {
+      if (/bot|crawl|spider|slurp|lighthouse|preview/i.test(navigator.userAgent)) return;
+      want = /^es\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "") ? "es" : "en";
+    }
+    if (want !== cur) location.replace(cur === "en" ? "es/" : "../");
+  })();
+</script>
 <meta name="theme-color" content="#3b3fe0">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Notium">
-<meta property="og:locale" content="es_ES">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
 <meta property="og:url" content="https://arturomoradev.github.io/Notium/">
-<meta property="og:title" content="Notium — Tus notas, en tus archivos">
-<meta property="og:description" content="App de notas en Markdown local-first, con wikilinks, búsqueda instantánea y sincronización entre PC, Android y web. Gratis y de código abierto.">
-<meta property="og:image" content="https://arturomoradev.github.io/Notium/og.png">
+<meta property="og:title" content="Notium — Your notes, in your files">
+<meta property="og:description" content="Local-first Markdown notes app with wikilinks, instant search and sync across PC, Android and web. Free and open source.">
+<meta property="og:image" content="https://arturomoradev.github.io/Notium/og-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Logo de Notium con el lema: Tus notas, en tus archivos">
+<meta property="og:image:alt" content="Notium logo with the tagline: Your notes, in your files">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Notium — Tus notas, en tus archivos">
-<meta name="twitter:description" content="App de notas en Markdown local-first para PC, Android y web.">
-<meta name="twitter:image" content="https://arturomoradev.github.io/Notium/og.png">
+<meta name="twitter:title" content="Notium — Your notes, in your files">
+<meta name="twitter:description" content="Local-first Markdown notes app for PC, Android and web.">
+<meta name="twitter:image" content="https://arturomoradev.github.io/Notium/og-en.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script type="application/ld+json">
 {
@@ -30,11 +46,11 @@
   "name": "Notium",
   "url": "https://arturomoradev.github.io/Notium/",
   "image": "https://arturomoradev.github.io/Notium/icon-512.png",
-  "description": "App de notas en Markdown local-first: tus notas son archivos .md en tu dispositivo, enlazadas entre sí y sincronizadas entre PC, Android y web.",
+  "description": "Local-first Markdown notes app: your notes are .md files on your device, linked together and synced across PC, Android and web.",
   "applicationCategory": "ProductivityApplication",
   "operatingSystem": "Windows, Android, Web",
   "softwareVersion": "0.1.3",
-  "inLanguage": "es",
+  "inLanguage": "en",
   "downloadUrl": "https://github.com/arturomoradev/Notium/releases/latest",
   "sameAs": "https://github.com/arturomoradev/Notium",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
@@ -308,6 +324,9 @@
   .pre-notes { color: var(--link); font-weight: 500; font-size: 15px; }
   .pre-notes:hover { text-decoration: underline; }
 
+  .lang { font-size: 14px; font-weight: 600; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  .lang:hover { border-color: var(--brand); }
+
   footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
   footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
   .theme-toggle { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
@@ -333,10 +352,11 @@
   <div class="wrap">
     <a class="logo" href="#"><svg><use href="#logo"/></svg>Notium</a>
     <nav>
-      <a class="hide-sm" href="#funciones">Funciones</a>
+      <a class="hide-sm" href="#features">Features</a>
       <a class="hide-sm" href="#local-first">Local-first</a>
       <a class="hide-sm" href="#roadmap">Roadmap</a>
-      <a class="btn btn-primary" href="#descargar">Descargar</a>
+      <a class="lang" href="es/" hreflang="es" lang="es" data-lang="es" title="Ver en español">ES</a>
+      <a class="btn btn-primary" href="#download">Download</a>
     </nav>
   </div>
 </header>
@@ -344,15 +364,15 @@
 <main>
   <div class="hero">
     <div class="wrap">
-      <span class="pill"><span class="dot"></span>Fase 1.5 completada · v0.1</span>
-      <h1>Tus notas, <span class="grad">en tus archivos</span>.<br>En todos tus dispositivos.</h1>
-      <p class="lead">Notium es una app de notas en Markdown, rápida y local-first. Escribe, enlaza ideas con <code>[[wikilinks]]</code> y sincroniza entre PC, Android y la web sin entregar tus notas a nadie.</p>
+      <span class="pill"><span class="dot"></span>Phase 1.5 complete · v0.1</span>
+      <h1>Your notes, <span class="grad">in your files</span>.<br>On all your devices.</h1>
+      <p class="lead">Notium is a fast, local-first Markdown notes app. Write, connect ideas with <code>[[wikilinks]]</code> and sync across PC, Android and the web without handing your notes to anyone.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="#descargar">
+        <a class="btn btn-primary" href="#download">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-          Descargar Notium
+          Download Notium
         </a>
-        <a class="btn btn-ghost" href="#funciones">Ver funciones</a>
+        <a class="btn btn-ghost" href="#features">See features</a>
       </div>
       <div class="platforms">
         <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span>
@@ -364,36 +384,36 @@
         <div class="mock">
           <div class="mock-bar">
             <i></i><i></i><i></i>
-            <span class="title">Mi vault / Proyectos / Ideas de producto.md</span>
-            <span class="sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 1 0 6 16.9"/><path d="m9 15 2 2 4-4"/></svg>Sincronizado</span>
+            <span class="title">My vault / Projects / Product ideas.md</span>
+            <span class="sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 1 0 6 16.9"/><path d="m9 15 2 2 4-4"/></svg>Synced</span>
           </div>
           <div class="side">
-            <div class="lbl">Archivos</div>
+            <div class="lbl">Files</div>
             <div class="tree">
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Proyectos</div>
-              <div class="ind on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Ideas de producto</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Projects</div>
+              <div class="ind on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Product ideas</div>
               <div class="ind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Roadmap Q1</div>
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Diario</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Journal</div>
               <div class="ind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>2026-11-23</div>
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Lecturas</div>
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Bandeja de entrada</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Reading</div>
+              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Inbox</div>
             </div>
           </div>
           <div class="editor">
-            <div class="nt">Ideas de producto</div>
-            <div class="meta">tags: [producto, ideas] · editado hace 2 min</div>
-            <p>Conectar esto con el <span class="wl">Roadmap Q1</span> y revisar las notas de <span class="wl">Entrevistas a usuarios</span>. <span class="tag">#producto</span></p>
-            <p class="raw">La sintaxis se oculta mientras escribes: <b>**solo**</b> aparece en la línea activa<span class="cursor"></span></p>
-            <div class="task done"><span class="box done"></span><span>Prototipo del editor con vista previa en vivo</span></div>
-            <div class="task done"><span class="box done"></span><span>Sincronización entre PC y móvil</span></div>
-            <div class="task"><span class="box"></span><span>Vista de grafo de enlaces</span></div>
-            <div class="callout"><strong>💡 Idea</strong> — Búsqueda semántica sobre todo el vault.</div>
+            <div class="nt">Product ideas</div>
+            <div class="meta">tags: [product, ideas] · edited 2 min ago</div>
+            <p>Connect this to the <span class="wl">Roadmap Q1</span> and review the <span class="wl">User interviews</span> notes. <span class="tag">#product</span></p>
+            <p class="raw">Syntax hides as you type: <b>**it only**</b> shows on the active line<span class="cursor"></span></p>
+            <div class="task done"><span class="box done"></span><span>Live preview editor prototype</span></div>
+            <div class="task done"><span class="box done"></span><span>Sync between PC and phone</span></div>
+            <div class="task"><span class="box"></span><span>Link graph view</span></div>
+            <div class="callout"><strong>💡 Idea</strong> — Semantic search across the whole vault.</div>
           </div>
           <div class="right">
             <div class="lbl">Backlinks · 3</div>
-            <div class="bl"><b>Roadmap Q1</b><span>…priorizar las <u>Ideas de producto</u>…</span></div>
-            <div class="bl"><b>2026-11-23</b><span>…revisado [[Ideas de producto]]…</span></div>
-            <div class="bl"><b>Reunión equipo</b><span>…ver Ideas de producto…</span></div>
+            <div class="bl"><b>Roadmap Q1</b><span>…prioritize the <u>Product ideas</u>…</span></div>
+            <div class="bl"><b>2026-11-23</b><span>…reviewed [[Product ideas]]…</span></div>
+            <div class="bl"><b>Team meeting</b><span>…see Product ideas…</span></div>
             <div class="graph">
               <svg viewBox="0 0 200 110">
                 <g stroke="currentColor" stroke-opacity=".25" stroke-width="1.2" style="color:var(--muted)">
@@ -413,43 +433,43 @@
     </div>
   </div>
 
-  <section id="funciones">
+  <section id="features">
     <div class="wrap">
       <div class="center">
-        <div class="eyebrow">Funciones</div>
-        <h2 class="s">Todo lo que necesitas para pensar por escrito</h2>
-        <p class="sub">Un editor Markdown de verdad, con la potencia de un sistema de notas enlazadas y sin la fricción.</p>
+        <div class="eyebrow">Features</div>
+        <h2 class="s">Everything you need to think in writing</h2>
+        <p class="sub">A real Markdown editor with the power of a linked-notes system, minus the friction.</p>
       </div>
       <div class="grid">
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>
-          <h3>Vista previa en vivo</h3>
-          <p>El Markdown se formatea mientras escribes y la sintaxis aparece solo donde está el cursor. También tienes modo código y modo lectura.</p>
+          <h3>Live preview</h3>
+          <p>Markdown is formatted as you type, and the syntax only shows where your cursor is. Source and reading modes are there too.</p>
         </div>
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
-          <h3>Notas enlazadas</h3>
-          <p><code>[[Wikilinks]]</code> con autocompletado, enlaces a secciones, transclusión <code>![[Nota]]</code>, backlinks y menciones sin enlazar.</p>
+          <h3>Linked notes</h3>
+          <p><code>[[Wikilinks]]</code> with autocomplete, heading links, <code>![[Note]]</code> embeds, backlinks and unlinked mentions.</p>
         </div>
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
-          <h3>Búsqueda instantánea</h3>
-          <p>Índice de texto completo en SQLite. Abre la paleta con <kbd>Ctrl</kbd>+<kbd>K</kbd> y encuentra cualquier nota al momento.</p>
+          <h3>Instant search</h3>
+          <p>Full-text index in SQLite. Open the palette with <kbd>Ctrl</kbd>+<kbd>K</kbd> and find any note instantly.</p>
         </div>
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
-          <h3>Markdown enriquecido</h3>
-          <p>Tablas, tareas, callouts, bloques de código, fórmulas LaTeX y diagramas Mermaid, con barra de formato en escritorio y móvil.</p>
+          <h3>Rich Markdown</h3>
+          <p>Tables, tasks, callouts, code blocks, LaTeX math and Mermaid diagrams, with a formatting toolbar on desktop and mobile.</p>
         </div>
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></div>
-          <h3>Adjuntos</h3>
-          <p>Imágenes y archivos con compresión automática a WebP, un explorador de adjuntos y detección de huérfanos.</p>
+          <h3>Attachments</h3>
+          <p>Images and files with automatic WebP compression, an attachment browser and orphan detection.</p>
         </div>
         <div class="card">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></div>
-          <h3>Papelera y varios vaults</h3>
-          <p>Papelera de 30 días compartida entre dispositivos, varios vaults, exportación e importación, y reparación de enlaces al renombrar.</p>
+          <h3>Trash and multiple vaults</h3>
+          <p>A 30-day trash shared across devices, multiple vaults, import and export, and link repair on rename.</p>
         </div>
       </div>
     </div>
@@ -459,26 +479,26 @@
     <div class="wrap split">
       <div>
         <div class="eyebrow">Local-first</div>
-        <h2 class="s">Tus notas son tuyas. Literalmente.</h2>
-        <p class="sub">Cada nota es un archivo <code>.md</code> en tu dispositivo. Ábrelo con cualquier editor, haz copias de seguridad como quieras y llévatelo cuando quieras.</p>
+        <h2 class="s">Your notes are yours. Literally.</h2>
+        <p class="sub">Every note is a <code>.md</code> file on your device. Open it in any editor, back it up however you like and take it with you whenever you want.</p>
         <ul class="checks">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Funciona sin conexión.</strong> La app no necesita internet para nada; la nube es opcional.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Formato abierto.</strong> Markdown estándar con encabezados YAML. Sin formatos propietarios.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Rápida de verdad.</strong> Núcleo en Rust, interfaz ligera con Tauri y Svelte.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Works offline.</strong> The app never needs the internet; the cloud is optional.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Open format.</strong> Standard Markdown with YAML front matter. No proprietary formats.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Genuinely fast.</strong> A Rust core and a lightweight Tauri + Svelte interface.</span></li>
         </ul>
       </div>
-      <div class="file" aria-label="Ejemplo de nota en Markdown">
-        <div class="fn">📄 Ideas de producto.md</div>
+      <div class="file" aria-label="Example Markdown note">
+        <div class="fn">📄 Product ideas.md</div>
 <span class="c">---</span><br>
-<span class="k">tags</span>: [<span class="s">producto</span>, <span class="s">ideas</span>]<br>
+<span class="k">tags</span>: [<span class="s">product</span>, <span class="s">ideas</span>]<br>
 <span class="k">created</span>: <span class="s">2026-11-23</span><br>
 <span class="c">---</span><br><br>
-<span class="h"># Ideas de producto</span><br><br>
-Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
-- [x] Editor con vista previa en vivo<br>
-- [ ] Vista de grafo de enlaces<br><br>
+<span class="h"># Product ideas</span><br><br>
+Connect to [[<span class="s">Roadmap Q1</span>]] #product<br><br>
+- [x] Live preview editor<br>
+- [ ] Link graph view<br><br>
 &gt; [!<span class="k">tip</span>] Idea<br>
-&gt; Búsqueda semántica sobre el vault.
+&gt; Semantic search across the vault.
       </div>
     </div>
   </section>
@@ -486,28 +506,28 @@ Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
   <section id="sync">
     <div class="wrap">
       <div class="center">
-        <div class="eyebrow">Sincronización</div>
-        <h2 class="s">Empieza en el PC, termina en el móvil</h2>
-        <p class="sub">La sincronización resuelve conflictos con un journal de operaciones y fusión a tres bandas. Tus cambios llegan a todos tus dispositivos en segundos.</p>
+        <div class="eyebrow">Sync</div>
+        <h2 class="s">Start on your PC, finish on your phone</h2>
+        <p class="sub">Sync resolves conflicts with an operation journal and a three-way merge. Your changes reach all your devices in seconds.</p>
       </div>
       <div class="devices">
         <div class="dev">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-          <h3>Escritorio</h3>
-          <p>App nativa para Windows</p>
+          <h3>Desktop</h3>
+          <p>Native app for Windows</p>
         </div>
         <div class="dev">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
           <h3>Android</h3>
-          <p>La misma experiencia en el bolsillo</p>
+          <p>The same experience in your pocket</p>
         </div>
         <div class="dev">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
           <h3>Web</h3>
-          <p>Accede desde cualquier navegador</p>
+          <p>Use it from any browser</p>
         </div>
       </div>
-      <p class="syncnote">🔒 Servidor de sincronización propio con acceso protegido por token. Nadie más tiene tus notas.</p>
+      <p class="syncnote">🔒 Your own sync server with token-protected access. Nobody else has your notes.</p>
     </div>
   </section>
 
@@ -515,52 +535,52 @@ Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
     <div class="wrap">
       <div class="center">
         <div class="eyebrow">Roadmap</div>
-        <h2 class="s">En qué punto está Notium</h2>
+        <h2 class="s">Where Notium stands</h2>
       </div>
       <div class="road">
         <div class="phase">
-          <span class="st ok">✓ Completada</span>
-          <h3>Fase 1 · MVP local-first</h3>
+          <span class="st ok">✓ Complete</span>
+          <h3>Phase 1 · Local-first MVP</h3>
           <ul>
-            <li>Editor con vista previa en vivo</li>
-            <li>Wikilinks, backlinks y búsqueda</li>
-            <li>Varios vaults y papelera</li>
-            <li>Apps de Windows y Android</li>
+            <li>Live preview editor</li>
+            <li>Wikilinks, backlinks and search</li>
+            <li>Multiple vaults and trash</li>
+            <li>Windows and Android apps</li>
           </ul>
         </div>
         <div class="phase">
-          <span class="st ok">✓ Completada</span>
-          <h3>Fase 1.5 · Nube y enlaces</h3>
+          <span class="st ok">✓ Complete</span>
+          <h3>Phase 1.5 · Cloud and links</h3>
           <ul>
-            <li>Sincronización en la nube</li>
+            <li>Cloud sync</li>
             <li>Notium Web</li>
-            <li>Explorador de adjuntos</li>
-            <li>Reparación de enlaces</li>
+            <li>Attachment browser</li>
+            <li>Link repair</li>
           </ul>
         </div>
         <div class="phase">
-          <span class="st next">Próximamente</span>
-          <h3>Fase 2 · Inteligencia</h3>
+          <span class="st next">Coming soon</span>
+          <h3>Phase 2 · Intelligence</h3>
           <ul>
-            <li>Búsqueda semántica y asistente con citas</li>
-            <li>Vista de grafo interactiva</li>
-            <li>Vaults en carpetas de Android</li>
+            <li>Semantic search and an assistant with citations</li>
+            <li>Interactive graph view</li>
+            <li>Vaults in Android folders</li>
           </ul>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="descargar">
+  <section id="download">
     <div class="wrap">
       <div class="final">
-        <h2>Empieza a escribir con Notium</h2>
-        <p>Gratis, rápido y con tus notas siempre en tu poder.</p>
+        <h2>Start writing with Notium</h2>
+        <p>Free, fast, and your notes always stay yours.</p>
         <div class="cta">
           <a class="btn btn-primary" href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-windows-x64.exe">Windows</a>
           <a class="btn btn-ghost" href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-android.apk">Android</a>
         </div>
-        <p><a href="https://github.com/arturomoradev/Notium/releases">Todas las versiones</a></p>
+        <p><a href="https://github.com/arturomoradev/Notium/releases">All releases</a></p>
       </div>
 
       <!-- Static links are the fallback; the script below swaps in the newest prerelease from the GitHub API. -->
@@ -570,11 +590,11 @@ Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
           <h3 id="pre-name">Notium HTML 0.1.2-html.2 (experimental)</h3>
           <span class="pre-date" id="pre-date"></span>
         </div>
-        <p>Prueba las novedades antes que nadie. Las prereleases son versiones experimentales: pueden tener errores, cambiar o desaparecer, y se instalan aparte de la app estable. Lee las notas de la versión antes de instalarla.</p>
+        <p>Try new features before anyone else. Prereleases are experimental builds: they may have bugs, change or disappear, and they install separately from the stable app. Read the release notes before installing one.</p>
         <div class="cta pre-cta">
           <a class="btn btn-ghost" id="pre-win" href="https://github.com/arturomoradev/Notium/releases/download/v0.1.2-html.2/NotiumHTML-windows-x64.exe">Windows (prerelease)</a>
           <a class="btn btn-ghost" id="pre-apk" href="https://github.com/arturomoradev/Notium/releases/download/v0.1.2-html.2/NotiumHTML-android.apk">Android (prerelease)</a>
-          <a class="pre-notes" id="pre-notes" href="https://github.com/arturomoradev/Notium/releases/tag/v0.1.2-html.2">Notas de la versión →</a>
+          <a class="pre-notes" id="pre-notes" href="https://github.com/arturomoradev/Notium/releases/tag/v0.1.2-html.2">Release notes →</a>
         </div>
       </div>
     </div>
@@ -584,8 +604,8 @@ Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
 <footer>
   <div class="wrap">
     <a class="logo" href="#"><svg><use href="#logo"/></svg>Notium</a>
-    <span>© 2026 Notium. Hecho con Rust, Tauri y Svelte.</span>
-    <button class="theme-toggle" id="theme" type="button">Cambiar tema</button>
+    <span>© 2026 Notium. Built with Rust, Tauri and Svelte.</span>
+    <button class="theme-toggle" id="theme" type="button">Toggle theme</button>
   </div>
 </footer>
 
@@ -599,6 +619,9 @@ Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
       var next = cur === "dark" ? "light" : "dark";
       root.setAttribute("data-theme", next);
       try { localStorage.setItem("notium-theme", next); } catch (e) {}
+    });
+    document.querySelectorAll("[data-lang]").forEach(function (a) {
+      a.addEventListener("click", function () { try { localStorage.setItem("notium-lang", a.dataset.lang); } catch (e) {} });
     });
   })();
 
@@ -614,7 +637,7 @@ Conectar con [[<span class="s">Roadmap Q1</span>]] #producto<br><br>
           return rel.assets.filter(function (a) { return a.name.toLowerCase().slice(-ext.length) === ext; })[0];
         };
         $("pre-name").textContent = rel.name || rel.tag_name;
-        $("pre-date").textContent = new Date(rel.published_at).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" });
+        $("pre-date").textContent = new Date(rel.published_at).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" });
         $("pre-notes").href = rel.html_url;
         [["pre-win", ".exe"], ["pre-apk", ".apk"]].forEach(function (p) {
           var a = asset(p[1]);
