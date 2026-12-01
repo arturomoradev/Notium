@@ -1,5 +1,6 @@
 import { StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { t } from "../../../lib/i18n";
 
 /** Renames the note; resolves false when the rename did not happen (the title is restored). */
 export type RenameTitle = (title: string) => Promise<boolean>;
@@ -20,7 +21,7 @@ class InlineTitleWidget extends WidgetType {
     field.rows = 1;
     field.value = this.title;
     field.spellcheck = false;
-    field.setAttribute("aria-label", "Título de la nota");
+    field.setAttribute("aria-label", t("editor.titleLabel"));
     let current = this.title;
 
     const commit = async (): Promise<void> => {

@@ -1,7 +1,9 @@
+import { openExternal } from "../../../lib/openExternal";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { call, readAttachment } from "../../../lib/ipc/commands";
 import { mdToPlainText } from "../../../lib/plainText";
 import { blockGap } from "./blockWidgets";
+import { t } from "../../../lib/i18n";
 import {
   attachmentUrlCache,
   imageMime,
@@ -37,7 +39,7 @@ export class NoteEmbedWidget extends WidgetType {
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "cm-note-embed-open";
-    openBtn.textContent = "Abrir ↗";
+    openBtn.textContent = t("embed.open");
     openBtn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -57,7 +59,7 @@ export class NoteEmbedWidget extends WidgetType {
       return blockGap(card);
     }
 
-    bodyEl.textContent = "Cargando nota incrustada…";
+    bodyEl.textContent = t("embed.loading");
 
     void call("note_list")
       .then(async (list) => {
@@ -69,7 +71,7 @@ export class NoteEmbedWidget extends WidgetType {
             normalizeHeading(n.path) === refNorm,
         );
         if (!found) {
-          const text = `Nota «${noteRef.trim()}» no encontrada`;
+          const text = t("embed.notFound", { name: noteRef.trim() });
           bodyEl.textContent = text;
           bodyEl.classList.add("muted");
           embedExcerptCache.set(clean, { text, muted: true, ts: Date.now() });
@@ -85,13 +87,13 @@ export class NoteEmbedWidget extends WidgetType {
           ? plain.length > 420
             ? plain.slice(0, 420) + "…"
             : plain
-          : "(Nota vacía)";
+          : t("embed.empty");
         bodyEl.textContent = text;
         embedExcerptCache.set(clean, { text, muted: false, ts: Date.now() });
         view.requestMeasure();
       })
       .catch(() => {
-        bodyEl.textContent = "No se pudo cargar la vista previa.";
+        bodyEl.textContent = t("embed.failed");
         view.requestMeasure();
       });
 
@@ -193,7 +195,7 @@ export class MarkdownLinkWidget extends WidgetType {
     anchor.addEventListener("mousedown", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      window.open(this.href, "_blank", "noopener,noreferrer");
+      openExternal(this.href);
     });
     return anchor;
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LinkReferenceDto, NoteSummaryDto } from "../../lib/ipc/types";
+  import { t } from "../../lib/i18n";
 
   interface Props {
     note: NoteSummaryDto;
@@ -22,36 +23,38 @@
     tabindex="-1"
   >
     <div class="modal-header">
-      <h2>🔗 ¿Actualizar enlaces internos?</h2>
-      <button class="icon-btn" onclick={onCancel} aria-label="Cerrar">✕</button>
+      <h2>{t("repair.title")}</h2>
+      <button class="icon-btn" onclick={onCancel} aria-label={t("common.close")}>✕</button>
     </div>
 
     <div class="modal-body tree-modal-body">
       <p class="tree-modal-text">
-        Has renombrado la nota a <strong>«{newTitle}»</strong>.
+        {t("repair.renamed", { title: newTitle })}
       </p>
       <p class="tree-modal-text">
-        Se encontraron <strong>{references.reduce((acc, r) => acc + r.count, 0)} enlace(s)</strong>
-        en
-        <strong>{references.length} nota(s)</strong> apuntando al nombre anterior:
+        {t("repair.found", {
+          links: references.reduce((acc, r) => acc + r.count, 0),
+          notes: references.length,
+        })}
       </p>
       <div class="repair-links-list">
         {#each references as ref (ref.note_id)}
           <div class="repair-link-item">
             <span class="repair-link-title">📄 {ref.title}</span>
-            <span class="badge">{ref.count} {ref.count === 1 ? "enlace" : "enlaces"}</span>
+            <span class="badge"
+              >{ref.count === 1 ? t("repair.oneLink") : t("repair.links", { n: ref.count })}</span
+            >
           </div>
         {/each}
       </div>
       <p class="tree-modal-text muted-text" style="font-size: 12px; margin-top: 8px;">
-        ¿Deseas actualizar el texto en los archivos de esas notas para que apunten a «{newTitle}»?
-        Si eliges conservar alias, los enlaces seguirán resolviéndose mediante el índice.
+        {t("repair.question", { title: newTitle })}
       </p>
     </div>
 
     <div class="modal-footer">
-      <button type="button" class="trash-btn" onclick={onKeepAlias}> Conservar alias </button>
-      <button type="button" class="primary" onclick={onUpdateLinks}> Actualizar enlaces </button>
+      <button type="button" class="trash-btn" onclick={onKeepAlias}>{t("repair.keepAlias")}</button>
+      <button type="button" class="primary" onclick={onUpdateLinks}>{t("repair.update")}</button>
     </div>
   </div>
 </div>

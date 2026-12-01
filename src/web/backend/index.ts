@@ -8,6 +8,7 @@
  * are type-checked against `Commands`.
  */
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { t } from "../../lib/i18n/index.ts";
 import type { Commands } from "../../lib/ipc/commands.ts";
 import type { SettingsDto, VaultInfoDto } from "../../lib/ipc/types.ts";
 import { loadCache } from "../cache.ts";
@@ -149,7 +150,7 @@ async function handle(cmd: string, payload: unknown): Promise<unknown> {
   const handler = (handlers as Record<string, ((a: unknown) => unknown) | undefined>)[cmd];
   if (handler) return handler(args);
   if (rawHandlers[cmd]) return rawHandlers[cmd](args);
-  throw new Error(`No disponible en la versión web (${cmd})`);
+  throw new Error(t("web.notAvailable", { cmd }));
 }
 
 /** Load the cached vault (if any), sync once, and answer IPC from then on. */

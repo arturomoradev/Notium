@@ -1,5 +1,6 @@
 <script lang="ts">
   import { saveSession, verifyToken, type Session } from "./session.ts";
+  import { t } from "../lib/i18n";
 
   let { onlogin }: { onlogin: (s: Session) => void } = $props();
 
@@ -26,21 +27,21 @@
     <img src="/favicon.svg" alt="" width="48" height="48" />
     <h1>Notium Web</h1>
     <label>
-      Token de autenticación
+      {t("web.token")}
       <input type="password" bind:value={token} autocomplete="current-password" required />
     </label>
     <label>
-      ID del Vault
+      {t("web.vaultId")}
       <input bind:value={vaultId} required />
     </label>
     <label class="check">
       <input type="checkbox" bind:checked={remember} />
-      Recordar en este dispositivo
+      {t("web.remember")}
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button type="submit" disabled={busy}>{busy ? "Comprobando…" : "Entrar"}</button>
+    <button type="submit" disabled={busy}>{busy ? t("web.checking") : t("web.enter")}</button>
     <p class="hint">
-      Sin "Recordar", la sesión y las notas se borran del navegador al cerrar la pestaña.
+      {t("web.hint")}
     </p>
   </form>
 </main>

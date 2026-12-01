@@ -433,7 +433,7 @@ fn missing_blob_does_not_stall_the_cursor() {
         if req.line.starts_with("POST /sync/push") {
             (200, accept_all(req))
         } else if req.line.starts_with("GET /sync/blob") {
-            (404, "\"Blob no encontrado\"".into())
+            (404, "\"Blob not found\"".into())
         } else if req.line.contains("since=s%3A1") || req.line.contains("since=s:1") {
             let ops = [cloud_note("n9", 0, "tras el blob")];
             (200, pull_json("s:2", &ops, serde_json::json!([])))

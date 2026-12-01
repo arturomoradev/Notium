@@ -3,6 +3,8 @@
   import { pushBackHandler } from "../lib/backStack";
   import { call } from "../lib/ipc/commands";
   import Icon from "./editors/Icon.svelte";
+  import { lang, t } from "../lib/i18n";
+  import { formatError } from "../lib/vault/tree";
   import type { NoteSummaryDto, TrashItemDto } from "../lib/ipc/types";
 
   interface Props {
@@ -26,7 +28,7 @@
     try {
       items = await call("trash_list");
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     } finally {
       loading = false;
     }
@@ -39,7 +41,7 @@
       await loadTrash();
       onRestored(restored);
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -52,7 +54,7 @@
       pendingDelete = null;
       await loadTrash();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -64,14 +66,14 @@
       pendingEmptyTrash = false;
       items = [];
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
   function formatDate(ts: number): string {
     if (!ts) return "";
     try {
-      return new Date(ts * 1000).toLocaleString("es-ES", {
+      return new Date(ts * 1000).toLocaleString(lang, {
         dateStyle: "short",
         timeStyle: "short",
       });
@@ -106,19 +108,18 @@
     class:settings-embedded-modal={embedded}
     bind:this={root}
     role={embedded ? "region" : "dialog"}
-    aria-label="Papelera"
+    aria-label={t("app.trash")}
   >
     {#if !embedded}
       <div class="modal-header">
-        <h2><Icon name="trash" size={16} /> Papelera ({items.length})</h2>
-        <button class="icon-btn" onclick={onClose} aria-label="Cerrar">✕</button>
+        <h2><Icon name="trash" size={16} /> {t("trash.title", { n: items.length })}</h2>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
       </div>
     {/if}
 
     <div class="modal-body trash-body">
       <div class="setting-hint">
-        Cada nota permanece en la papelera durante 30 días desde su eliminación individual antes de
-        borrarse permanentemente de forma automática.
+        {t("trash.hint")}
       </div>
       {#if error}
         <div class="error-banner">{error}</div>
@@ -126,18 +127,16 @@
 
       {#if pendingDelete}
         <div class="vault-delete-confirm">
-          <strong>⚠️ ¿Eliminar permanentemente «{pendingDelete.title}»?</strong>
+          <strong>{t("trash.confirmDelete", { title: pendingDelete.title })}</strong>
           <p>
-            Esta acción borrará la nota de la papelera para siempre. <strong
-              >No se puede deshacer.</strong
-            >
+            {t("trash.confirmDelete.body")} <strong>{t("trash.cannotUndo")}</strong>
           </p>
           <div class="vault-delete-actions">
             <button type="button" class="trash-btn" onclick={() => (pendingDelete = null)}>
-              Cancelar
+              {t("common.cancel")}
             </button>
             <button type="button" class="danger-btn" onclick={() => void confirmDeleteItem()}>
-              Sí, eliminar nota
+              {t("trash.confirmDelete.yes")}
             </button>
           </div>
         </div>
@@ -145,29 +144,27 @@
 
       {#if pendingEmptyTrash}
         <div class="vault-delete-confirm">
-          <strong>⚠️ ¿Vaciar toda la papelera ({items.length} notas)?</strong>
+          <strong>{t("trash.confirmEmpty", { n: items.length })}</strong>
           <p>
-            Se borrarán permanentemente todas las notas de la papelera. <strong
-              >Esta acción NO se puede deshacer.</strong
-            >
+            {t("trash.confirmEmpty.body")} <strong>{t("vault.confirmDelete.irreversible")}</strong>
           </p>
           <div class="vault-delete-actions">
             <button type="button" class="trash-btn" onclick={() => (pendingEmptyTrash = false)}>
-              Cancelar
+              {t("common.cancel")}
             </button>
             <button type="button" class="danger-btn" onclick={() => void confirmEmptyTrash()}>
-              Sí, vaciar papelera
+              {t("trash.confirmEmpty.yes")}
             </button>
           </div>
         </div>
       {/if}
 
       {#if loading}
-        <div class="list-caption">Cargando papelera…</div>
+        <div class="list-caption">{t("trash.loading")}</div>
       {:else if items.length === 0}
         <div class="trash-empty">
           <Icon name="trash" size={28} />
-          <span>La papelera está vacía.</span>
+          <span>{t("trash.empty")}</span>
         </div>
       {:else}
         <div class="trash-list">
@@ -179,8 +176,8 @@
                   {formatDate(item.deleted_at)} · {(item.size / 1024).toFixed(1)} KB ·
                   <span class="badge md">
                     {item.days_remaining === 1
-                      ? "Queda 1 día"
-                      : `Quedan ${item.days_remaining} días`}
+                      ? t("trash.oneDayLeft")
+                      : t("trash.daysLeft", { n: item.days_remaining })}
                   </span>
                 </span>
               </div>
@@ -188,15 +185,15 @@
                 <button
                   type="button"
                   class="trash-btn restore"
-                  title="Restaurar nota"
+                  title={t("trash.restoreTitle")}
                   onclick={() => void restoreItem(item.trash_id)}
                 >
-                  <Icon name="restore" size={15} /> Restaurar
+                  <Icon name="restore" size={15} /> {t("trash.restore")}
                 </button>
                 <button
                   type="button"
                   class="trash-btn danger"
-                  title="Eliminar permanentemente"
+                  title={t("trash.deleteForever")}
                   onclick={() => (pendingDelete = { trashId: item.trash_id, title: item.title })}
                 >
                   <Icon name="trash" size={15} />
@@ -215,10 +212,10 @@
         disabled={items.length === 0 || pendingEmptyTrash}
         onclick={() => (pendingEmptyTrash = true)}
       >
-        Vaciar papelera
+        {t("trash.emptyButton")}
       </button>
       {#if !embedded}
-        <button type="button" class="primary" onclick={onClose}>Cerrar</button>
+        <button type="button" class="primary" onclick={onClose}>{t("common.close")}</button>
       {/if}
     </div>
   </div>

@@ -476,14 +476,14 @@ pub async fn configure_sync_server(
     config.vault_id = crate::sync::normalize_vault_id(&raw_vault_id);
     if !raw_vault_id.is_empty() && config.vault_id != raw_vault_id {
         return Err(CommandError::InvalidFormat(
-            "el id del vault solo admite a-z, 0-9, _ y - (máximo 64)".into(),
+            "invalid vault id: use only a-z, 0-9, _ and - (max 64)".into(),
         ));
     }
     if !config.server_url.trim().is_empty()
         && !crate::sync::is_allowed_server_url(&config.server_url)
     {
         return Err(CommandError::InvalidFormat(
-            "la URL del servidor debe empezar por https://".into(),
+            "the server URL must start with https://".into(),
         ));
     }
     let mgr = ensure_sync_manager(&state, &app);
@@ -537,17 +537,18 @@ pub async fn resume_sync(
 }
 
 #[tauri::command]
-pub async fn vault_pick_folder() -> Result<Option<String>, CommandError> {
+pub async fn vault_pick_folder(title: Option<String>) -> Result<Option<String>, CommandError> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let folder = rfd::AsyncFileDialog::new()
-            .set_title("Seleccionar carpeta del Vault")
+            .set_title(title.as_deref().unwrap_or("Notium"))
             .pick_folder()
             .await;
         Ok(folder.map(|f| f.path().to_string_lossy().to_string()))
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
+        let _ = title;
         Ok(None)
     }
 }

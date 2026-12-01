@@ -3,6 +3,7 @@
   import { pushBackHandler } from "../../lib/backStack";
   import { editorStore } from "../../lib/stores/editor.svelte";
   import Icon from "./Icon.svelte";
+  import { t } from "../../lib/i18n";
   import { COMMANDS_BY_ID, TOOLBAR_COMMANDS } from "./toolbar";
 
   interface Props {
@@ -66,17 +67,17 @@
     class:settings-embedded-modal={embedded}
     bind:this={root}
     role={embedded ? "region" : "dialog"}
-    aria-label="Configurar barra de herramientas"
+    aria-label={t("tbconf.title")}
   >
     {#if !embedded}
       <div class="modal-header">
-        <h2><Icon name="wrench" size={16} /> Configurar barra de herramientas</h2>
-        <button class="icon-btn" onclick={onClose} aria-label="Cerrar">✕</button>
+        <h2><Icon name="wrench" size={16} /> {t("tbconf.title")}</h2>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
       </div>
     {/if}
 
     <div class="modal-body">
-      <div class="settings-section-label">Opciones de la barra</div>
+      <div class="settings-section-label">{t("tbconf.options")}</div>
       <div class="tb-list" bind:this={list}>
         {#each ids as id (id)}
           {@const c = COMMANDS_BY_ID.get(id)!}
@@ -86,8 +87,8 @@
             <button
               type="button"
               class="tb-icon-btn"
-              title="Quitar de la barra"
-              aria-label="Quitar {c.title} de la barra"
+              title={t("tbconf.remove")}
+              aria-label={t("tbconf.removeNamed", { name: c.title })}
               onclick={() => editorStore.setToolbar(ids.filter((i) => i !== id))}
             >
               <Icon name="x" size={18} />
@@ -96,7 +97,7 @@
               class="tb-icon-btn tb-handle"
               role="button"
               tabindex="-1"
-              aria-label="Arrastrar para reordenar {c.title}"
+              aria-label={t("tbconf.drag", { name: c.title })}
               onpointerdown={(e) => startDrag(e, id)}
               onpointermove={moveDrag}
               onpointerup={() => (dragId = null)}
@@ -107,12 +108,12 @@
           </div>
         {/each}
         {#if ids.length === 0}
-          <div class="setting-hint">La barra está vacía. Añade comandos desde abajo.</div>
+          <div class="setting-hint">{t("tbconf.empty")}</div>
         {/if}
       </div>
 
       {#if hidden.length > 0}
-        <div class="settings-section-label">Más opciones</div>
+        <div class="settings-section-label">{t("tbconf.more")}</div>
         <div class="tb-list">
           {#each hidden as c (c.id)}
             <button

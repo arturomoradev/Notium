@@ -34,11 +34,11 @@ async function authorize(request: Request, env: Env): Promise<Response | null> {
     if (env.ALLOW_UNAUTHENTICATED === "true") return null;
     return jsonError(
       503,
-      "Servidor sin configurar: define el secreto AUTH_TOKEN (wrangler secret put AUTH_TOKEN)",
+      "Server not configured: set the AUTH_TOKEN secret (wrangler secret put AUTH_TOKEN)",
     );
   }
   const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  return (await timingSafeEqual(token, env.AUTH_TOKEN)) ? null : jsonError(401, "No autorizado");
+  return (await timingSafeEqual(token, env.AUTH_TOKEN)) ? null : jsonError(401, "Unauthorized");
 }
 
 /** Largest attachment (stored in R2; same limit as notium-core `MAX_BLOB_BYTES`). */
@@ -77,7 +77,7 @@ function parseVaultId(raw: string | null | undefined): string | null {
   return VAULT_ID_RE.test(cleaned) ? cleaned : null;
 }
 
-const invalidVault = () => jsonError(400, "vault_id inválido: usa 1-64 caracteres a-z, 0-9, _ o -");
+const invalidVault = () => jsonError(400, "Invalid vault_id: use 1-64 characters a-z, 0-9, _ or -");
 
 function isSafeAttachmentPath(path: string): boolean {
   if (!path.startsWith("attachments/")) return false;
@@ -306,19 +306,19 @@ export default {
       const hash = url.pathname.replace("/sync/blob/", "").trim();
       const vaultId = parseVaultId(url.searchParams.get("vault_id"));
       if (!vaultId) return invalidVault();
-      if (!KEY_PART_RE.test(hash)) return jsonError(400, "Hash de adjunto inválido");
+      if (!KEY_PART_RE.test(hash)) return jsonError(400, "Invalid attachment hash");
 
       if (request.method === "POST" || request.method === "PUT") {
         const rawPath = url.searchParams.get("path") || `attachments/${hash}`;
         if (!isSafeAttachmentPath(rawPath)) {
-          return jsonError(400, "Ruta de adjunto inválida; debe ubicarse en attachments/");
+          return jsonError(400, "Invalid attachment path; it must be under attachments/");
         }
 
         const body = await request.arrayBuffer();
         if (body.byteLength > MAX_BLOB_BYTES) {
           return new Response(
             JSON.stringify({
-              error: "El adjunto supera el límite de 15 MB",
+              error: "The attachment exceeds the 15 MB limit",
               max_bytes: MAX_BLOB_BYTES,
             }),
             { status: 413, headers: { "Content-Type": "application/json" } },
@@ -353,7 +353,7 @@ export default {
       // still uses the same bytes) and announce the delete to the others.
       if (request.method === "DELETE") {
         const path = url.searchParams.get("path") ?? "";
-        if (!isSafeAttachmentPath(path)) return jsonError(400, "Ruta de adjunto inválida");
+        if (!isSafeAttachmentPath(path)) return jsonError(400, "Invalid attachment path");
         await env.DB.prepare(
           `UPDATE blobs SET deleted = 1, data = ?, ts = ?, seq = ${NEXT_SEQ}
            WHERE vault_id = ? AND hash = ? AND path = ? AND deleted = 0`,
@@ -386,7 +386,7 @@ export default {
           .first<{ data: ArrayBuffer | number[] }>();
 
         if (!row || !row.data) {
-          return new Response("Blob no encontrado", { status: 404 });
+          return new Response("Blob not found", { status: 404 });
         }
 
         const bytes =
@@ -407,7 +407,7 @@ export default {
       const vaultId = parseVaultId(url.searchParams.get("vault_id"));
       if (!vaultId) return invalidVault();
       if (extra !== undefined || !KEY_PART_RE.test(noteId ?? "") || !KEY_PART_RE.test(hash ?? "")) {
-        return jsonError(400, "Ruta de contenido inválida");
+        return jsonError(400, "Invalid content path");
       }
       const key = noteKey(vaultId, noteId, hash);
       if (request.method === "PUT" || request.method === "POST") {
@@ -415,7 +415,7 @@ export default {
         if (body.byteLength > MAX_NOTE_BYTES) {
           return new Response(
             JSON.stringify({
-              error: "La nota supera el límite de 5 MB",
+              error: "The note exceeds the 5 MB limit",
               max_bytes: MAX_NOTE_BYTES,
             }),
             { status: 413, headers: { "Content-Type": "application/json" } },
@@ -429,7 +429,7 @@ export default {
       }
       if (request.method === "GET") {
         const obj = await env.BUCKET.get(key);
-        if (!obj) return new Response("Contenido no encontrado", { status: 404 });
+        if (!obj) return new Response("Content not found", { status: 404 });
         return new Response(obj.body, { headers: { "Content-Type": "application/octet-stream" } });
       }
     }

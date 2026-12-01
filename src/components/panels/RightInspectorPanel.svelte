@@ -1,6 +1,7 @@
 <script lang="ts">
   import { call } from "../../lib/ipc/commands";
   import { marquee } from "../../lib/marquee";
+  import { lang, t } from "../../lib/i18n";
   import Icon from "../editors/Icon.svelte";
   import ResizeHandle from "../ResizeHandle.svelte";
   import { folderOf, formatError, type ConflictItem, type PanelTab } from "../../lib/vault/tree";
@@ -67,11 +68,11 @@
   let panelSearchInput = $state<HTMLInputElement>();
   let mobileViewMenuOpen = $state(false);
 
-  const normalizedBacklinkFilter = $derived(backlinkFilter.trim().toLocaleLowerCase("es"));
+  const normalizedBacklinkFilter = $derived(backlinkFilter.trim().toLocaleLowerCase(lang));
   const mobilePanelMeta = $derived(
     panelTab === "backlinks"
-      ? { icon: "link", label: "Backlinks" }
-      : { icon: "alert", label: "Conflictos" },
+      ? { icon: "link", label: t("panel.backlinks") }
+      : { icon: "alert", label: t("panel.conflicts") },
   );
 
   function matchesFilter(query: string, values: Array<string | null>): boolean {
@@ -177,7 +178,7 @@
   async function resolveSaveBoth(c: ConflictItem): Promise<void> {
     try {
       const folder = folderOf(c.path);
-      const copyTitle = `${c.title} (Copia conflicto)`;
+      const copyTitle = t("panel.conflictCopy", { title: c.title });
       const copyNote = await call("note_create", {
         kind: "markdown",
         title: copyTitle,
@@ -213,9 +214,9 @@
   <div class="panel-head">
     <span class="panel-title">
       <Icon name={panelTab === "conflicts" ? "alert" : "link"} size={15} />
-      {panelTab === "conflicts" ? "Conflictos" : "Enlaces y Backlinks"}
+      {panelTab === "conflicts" ? t("panel.conflicts") : t("panel.title")}
     </span>
-    <button class="floating-btn small" onclick={() => onSetPanelOpen(false)} aria-label="Cerrar"
+    <button class="floating-btn small" onclick={() => onSetPanelOpen(false)} aria-label={t("common.close")}
       >✕</button
     >
   </div>
@@ -227,8 +228,8 @@
         bind:this={panelSearchInput}
         bind:value={backlinkFilter}
         type="search"
-        placeholder="Search..."
-        aria-label="Filtrar enlaces y backlinks"
+        placeholder={t("panel.search")}
+        aria-label={t("panel.filterLabel")}
         autocomplete="off"
       />
     </div>
@@ -242,7 +243,7 @@
           class="bl-heading"
           onclick={() => (backlinkLinkedOpen = !backlinkLinkedOpen)}
         >
-          <span>Linked mentions</span>
+          <span>{t("panel.linked")}</span>
           <span class="bl-count">{sortedBacklinks.length}</span>
         </button>
         {#if backlinkLinkedOpen}
@@ -257,8 +258,8 @@
           {#if sortedBacklinks.length === 0}
             <div class="list-caption">
               {backlinkFilter.trim()
-                ? "No linked mentions match your search."
-                : "No backlinks found."}
+                ? t("panel.linked.noMatch")
+                : t("panel.linked.none")}
             </div>
           {/if}
         {/if}
@@ -270,7 +271,7 @@
           class="bl-heading"
           onclick={() => (backlinkUnlinkedOpen = !backlinkUnlinkedOpen)}
         >
-          <span>Unlinked mentions</span>
+          <span>{t("panel.unlinked")}</span>
           <span class="bl-count">{sortedUnlinked.length}</span>
         </button>
         {#if backlinkUnlinkedOpen}
@@ -284,7 +285,7 @@
               </button>
               <button
                 class="bl-link-btn"
-                title="Enlazar mención"
+                title={t("panel.linkMention")}
                 onclick={() => void linkUnlinkedMention(u.source_id)}
               >
                 <Icon name="note-link" size={14} />
@@ -294,8 +295,8 @@
           {#if sortedUnlinked.length === 0}
             <div class="list-caption">
               {backlinkFilter.trim()
-                ? "No unlinked mentions match your search."
-                : "No unlinked mentions found."}
+                ? t("panel.unlinked.noMatch")
+                : t("panel.unlinked.none")}
             </div>
           {/if}
         {/if}
@@ -307,7 +308,7 @@
           class="bl-heading"
           onclick={() => (backlinkOutlinksOpen = !backlinkOutlinksOpen)}
         >
-          <span>Enlaces salientes</span>
+          <span>{t("panel.outlinks")}</span>
           <span class="bl-count">{filteredOutlinks.length}</span>
         </button>
         {#if backlinkOutlinksOpen}
@@ -319,7 +320,7 @@
                   class="bl-main outlink-main"
                   onclick={() =>
                     o.is_attachment ? onOpenAttachmentsModal() : onHandleLink(o.target_raw)}
-                  title={o.is_attachment ? "Abrir en Gestor de Adjuntos" : "Abrir nota"}
+                  title={o.is_attachment ? t("panel.openInAttachments") : t("panel.openNote")}
                 >
                   <span class="outlink-icon">{o.is_attachment ? "📎" : "📄"}</span>
                   <div class="outlink-info">
@@ -327,7 +328,7 @@
                       ><span class="marquee-inner">{o.target_title || o.target_raw}</span></strong
                     >
                     {#if o.link_text && o.link_text !== o.target_raw}
-                      <span class="bl-snippet">Texto: {o.link_text}</span>
+                      <span class="bl-snippet">{t("panel.linkText", { text: o.link_text })}</span>
                     {/if}
                   </div>
                 </button>
@@ -338,16 +339,16 @@
                     <strong class="bl-title" use:marquee
                       ><span class="marquee-inner">{o.target_raw}</span></strong
                     >
-                    <span class="badge ghost-badge">No existe</span>
+                    <span class="badge ghost-badge">{t("panel.missing")}</span>
                   </div>
                 </div>
                 <button
                   type="button"
                   class="bl-create-ghost-btn"
-                  title="Crear nota «{o.target_raw}»"
+                  title={t("panel.createNote", { name: o.target_raw })}
                   onclick={() => onHandleLink(o.target_raw)}
                 >
-                  + Crear
+                  {t("panel.create")}
                 </button>
               {/if}
             </div>
@@ -355,8 +356,8 @@
           {#if filteredOutlinks.length === 0}
             <div class="list-caption">
               {backlinkFilter.trim()
-                ? "Ningún enlace saliente coincide con la búsqueda."
-                : "Esta nota no contiene enlaces salientes."}
+                ? t("panel.outlinks.noMatch")
+                : t("panel.outlinks.none")}
             </div>
           {/if}
         {/if}
@@ -364,11 +365,11 @@
     {:else}
       <div class="bl-section">
         <div class="bl-heading">
-          <span>Conflictos detectados</span>
+          <span>{t("panel.conflictsFound")}</span>
           <span class="bl-count">{conflicts.length}</span>
         </div>
         {#if conflicts.length === 0}
-          <div class="list-caption">No hay conflictos pendientes en este momento.</div>
+          <div class="list-caption">{t("panel.noConflicts")}</div>
         {:else}
           {#each conflicts as c (c.noteId)}
             <div class="conflict-card">
@@ -379,12 +380,12 @@
               <div class="conflict-preview">
                 <div class="conflict-box">
                   <span class="conflict-label"
-                    >Tu versión en editor ({c.localContent.length} car.)</span
+                    >{t("panel.yourVersion", { n: c.localContent.length })}</span
                   >
                   <pre>{c.localContent.slice(0, 240)}{c.localContent.length > 240 ? "…" : ""}</pre>
                 </div>
                 <div class="conflict-box">
-                  <span class="conflict-label">Versión en disco (rev {c.diskRev})</span>
+                  <span class="conflict-label">{t("panel.diskVersion", { rev: c.diskRev })}</span>
                   <pre>{c.diskContent.slice(0, 240)}{c.diskContent.length > 240 ? "…" : ""}</pre>
                 </div>
               </div>
@@ -394,13 +395,13 @@
                   class="trash-btn restore"
                   onclick={() => void resolveKeepLocal(c)}
                 >
-                  Conservar local
+                  {t("panel.keepLocal")}
                 </button>
                 <button type="button" class="trash-btn" onclick={() => void resolveKeepDisk(c)}>
-                  Usar disco
+                  {t("panel.useDisk")}
                 </button>
                 <button type="button" class="trash-btn" onclick={() => void resolveSaveBoth(c)}>
-                  Guardar ambos
+                  {t("panel.saveBoth")}
                 </button>
               </div>
             </div>
@@ -414,32 +415,32 @@
     <div class="bl-tools">
       <button
         class="drawer-action"
-        title="Contraer secciones"
-        aria-label="Contraer secciones"
+        title={t("panel.collapse")}
+        aria-label={t("panel.collapse")}
         onclick={() => setBacklinkSections(false)}
       >
         <Icon name={isDesktop ? "chevrons" : "chevrons-in"} size={16} />
       </button>
       <button
         class="drawer-action"
-        title="Expandir secciones"
-        aria-label="Expandir secciones"
+        title={t("panel.expand")}
+        aria-label={t("panel.expand")}
         onclick={() => setBacklinkSections(true)}
       >
         <Icon name="chevrons" size={16} />
       </button>
       <button
         class="drawer-action"
-        title="Cambiar orden"
-        aria-label="Cambiar orden"
+        title={t("common.changeOrder")}
+        aria-label={t("common.changeOrder")}
         onclick={() => (backlinkSort = backlinkSort === "az" ? "za" : "az")}
       >
         <Icon name={isDesktop ? "sort" : "sort-lines"} size={16} />
       </button>
       <button
         class="drawer-action"
-        title="Filtrar"
-        aria-label="Filtrar"
+        title={t("panel.filter")}
+        aria-label={t("panel.filter")}
         onclick={handlePanelSearch}
       >
         <Icon name="search" size={16} />
@@ -448,10 +449,10 @@
     {#if isDesktop}
       <div class="drawer-switcher panel-switcher">
         <button class:active={panelTab === "backlinks"} onclick={() => onSetPanelTab("backlinks")}>
-          <Icon name="link" size={14} /> Backlinks
+          <Icon name="link" size={14} /> {t("panel.backlinks")}
         </button>
         <button class:active={panelTab === "conflicts"} onclick={() => onSetPanelTab("conflicts")}>
-          <Icon name="alert" size={14} /> Conflictos
+          <Icon name="alert" size={14} /> {t("panel.conflicts")}
           {#if conflicts.length > 0}({conflicts.length}){/if}
         </button>
       </div>
@@ -460,7 +461,7 @@
         <button
           type="button"
           class="mobile-view-selector"
-          aria-label="Cambiar vista del panel"
+          aria-label={t("panel.switchView")}
           aria-expanded={mobileViewMenuOpen}
           onclick={() => (mobileViewMenuOpen = !mobileViewMenuOpen)}
         >
@@ -474,13 +475,13 @@
               class:active={panelTab === "backlinks"}
               onclick={() => selectMobilePanelTab("backlinks")}
             >
-              <Icon name="link" size={17} /> Backlinks
+              <Icon name="link" size={17} /> {t("panel.backlinks")}
             </button>
             <button
               class:active={panelTab === "conflicts"}
               onclick={() => selectMobilePanelTab("conflicts")}
             >
-              <Icon name="alert" size={17} /> Conflictos
+              <Icon name="alert" size={17} /> {t("panel.conflicts")}
               {#if conflicts.length > 0}({conflicts.length}){/if}
             </button>
           </div>
@@ -488,8 +489,8 @@
       </div>
     {/if}
     <div class="bl-stats">
-      <strong>{activeTitle || "Sin nota"}</strong>
-      <span>{stats.words} palabras · {stats.chars} caracteres</span>
+      <strong>{activeTitle || t("panel.noNote")}</strong>
+      <span>{t("panel.stats", { words: stats.words, chars: stats.chars })}</span>
     </div>
   </div>
 </aside>

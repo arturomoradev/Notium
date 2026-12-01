@@ -1,6 +1,7 @@
 // Attachments on the web: stored in R2 via the Worker (`/sync/blob/:hash`), keyed by
 // the same BLAKE3 hash the devices check before downloading (sync.rs).
 import type { AttachmentItemDto } from "../../lib/ipc/types.ts";
+import { t } from "../../lib/i18n/index.ts";
 import { contentHash } from "../core.ts";
 import { infoOf, type WebNote } from "./state.ts";
 import { api, persist, vault, vaultQuery } from "./sync.ts";
@@ -28,7 +29,7 @@ export async function importAttachment(
 ): Promise<string> {
   if (bytes.byteLength > MAX_BLOB_BYTES) {
     throw new Error(
-      `El adjunto ocupa ${(bytes.byteLength / 1e6).toFixed(1)} MB; el máximo en la nube es 15 MB.`,
+      t("web.attachmentTooBig", { mb: (bytes.byteLength / 1e6).toFixed(1) }),
     );
   }
   const path = attachmentPath(filename);
@@ -45,7 +46,7 @@ export async function importAttachment(
 
 export async function readAttachment(path: string): Promise<ArrayBuffer> {
   const hash = vault.state.blobs[path];
-  if (!hash) throw new Error(`Adjunto no sincronizado: ${path}`);
+  if (!hash) throw new Error(t("web.attachmentNotSynced", { path }));
   return (await api(`/sync/blob/${encodeURIComponent(hash)}?${vaultQuery()}`)).arrayBuffer();
 }
 

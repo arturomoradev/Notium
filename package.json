@@ -19,6 +19,7 @@
     "test:web": "npm run build:wasm && node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/web-*.test.mjs",
     "test:server": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/sync-server.test.mjs",
     "tauri": "tauri",
+    "build:installer": "tauri build --config src-tauri/tauri.installer.conf.json",
     "cloud:login": "cd server/cloudflare-sync && npx wrangler login",
     "cloud:setup": "cd server/cloudflare-sync && npx wrangler d1 create notium-db",
     "cloud:deploy": "cd server/cloudflare-sync && npx wrangler deploy",
@@ -36,6 +37,8 @@
     "@fontsource/cascadia-code": "^5.3.0",
     "@fontsource/poppins": "^5.3.0",
     "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/plugin-notification": "2.8.1",
+    "@tauri-apps/plugin-opener": "2.7.3",
     "katex": "^0.19.1",
     "mermaid": "^12.3.0",
     "svelte": "5.57.2"

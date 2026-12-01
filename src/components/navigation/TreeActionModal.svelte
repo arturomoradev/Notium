@@ -9,6 +9,7 @@
     type TreeContextTarget,
   } from "../../lib/vault/tree";
   import type { NoteSummaryDto, VaultProfileDto } from "../../lib/ipc/types";
+  import { t } from "../../lib/i18n";
 
   interface Props {
     treeContext: TreeContextTarget | null;
@@ -241,14 +242,14 @@
           class="more-item"
           onclick={() => triggerAction({ kind: "rename-note", note: targetNote })}
         >
-          ✏️ Renombrar nota
+          {t("tree.ctx.renameNote")}
         </button>
         <button
           type="button"
           class="more-item"
           onclick={() => triggerAction({ kind: "move-note", note: targetNote })}
         >
-          📂 Mover de carpeta…
+          {t("tree.ctx.moveNote")}
         </button>
         <div class="menu-sep"></div>
         <button
@@ -256,7 +257,7 @@
           class="more-item danger-text"
           onclick={() => triggerAction({ kind: "delete-note", note: targetNote })}
         >
-          🗑️ Eliminar nota
+          {t("tree.ctx.deleteNote")}
         </button>
       {:else}
         {@const targetFolder = { path: treeContext.folderPath, name: treeContext.folderName }}
@@ -266,7 +267,7 @@
           class="more-item"
           onclick={() => triggerAction({ kind: "create-folder", parentFolder: targetFolder.path })}
         >
-          ➕ Nueva subcarpeta…
+          {t("tree.ctx.newSubfolder")}
         </button>
         <button
           type="button"
@@ -278,7 +279,7 @@
               folderName: targetFolder.name,
             })}
         >
-          ✏️ Renombrar carpeta
+          {t("tree.ctx.renameFolder")}
         </button>
         <button
           type="button"
@@ -290,7 +291,7 @@
               folderName: targetFolder.name,
             })}
         >
-          🗄️ Mover a otro Vault…
+          {t("tree.ctx.moveFolderVault")}
         </button>
         <div class="menu-sep"></div>
         <button
@@ -303,7 +304,7 @@
               folderName: targetFolder.name,
             })}
         >
-          🗑️ Eliminar carpeta…
+          {t("tree.ctx.deleteFolder")}
         </button>
       {/if}
     </div>
@@ -333,23 +334,23 @@
           <h2>
             {#if treeActionModal.kind === "create-folder"}
               {treeActionModal.parentFolder
-                ? `Nueva subcarpeta en «${treeActionModal.parentFolder}»`
-                : "Nueva carpeta"}
+                ? t("tree.newSubfolderIn", { folder: treeActionModal.parentFolder })
+                : t("tree.newFolder")}
             {:else if treeActionModal.kind === "rename-note"}
-              Renombrar nota
+              {t("tree.renameNote")}
             {:else if treeActionModal.kind === "move-note"}
-              Mover nota de carpeta
+              {t("tree.moveNote")}
             {:else if treeActionModal.kind === "delete-note"}
-              Eliminar nota
+              {t("tree.deleteNote")}
             {:else if treeActionModal.kind === "rename-folder"}
-              Renombrar carpeta
+              {t("tree.renameFolder")}
             {:else if treeActionModal.kind === "delete-folder"}
-              Eliminar carpeta «{treeActionModal.folderName}»
+              {t("tree.deleteFolder", { folder: treeActionModal.folderName })}
             {:else}
-              Mover carpeta a otro Vault
+              {t("tree.moveFolderVault")}
             {/if}
           </h2>
-          <button class="icon-btn" onclick={() => onSetActionModal(null)} aria-label="Cerrar"
+          <button class="icon-btn" onclick={() => onSetActionModal(null)} aria-label={t("common.close")}
             >✕</button
           >
         </div>
@@ -357,20 +358,21 @@
         <div class="modal-body tree-modal-body">
           {#if treeActionModal.kind === "create-folder"}
             <label class="setting-label" for="create-folder-input">
-              <strong>Nombre de la {treeActionModal.parentFolder ? "subcarpeta" : "carpeta"}</strong
+              <strong
+                >{treeActionModal.parentFolder ? t("tree.subfolderName") : t("tree.folderName")}</strong
               >
             </label>
             <input
               id="create-folder-input"
               class="tree-modal-input"
               type="text"
-              placeholder="Ej. Proyectos"
+              placeholder={t("tree.folderPlaceholder")}
               bind:value={modalInputValue}
               onkeydown={(e) => e.key === "Enter" && void submitTreeActionModal()}
             />
           {:else if treeActionModal.kind === "rename-note"}
             <label class="setting-label" for="rename-note-input">
-              <strong>Nuevo título para «{treeActionModal.note.title}»</strong>
+              <strong>{t("tree.newTitleFor", { title: treeActionModal.note.title })}</strong>
             </label>
             <input
               id="rename-note-input"
@@ -381,26 +383,25 @@
             />
           {:else if treeActionModal.kind === "move-note"}
             <label class="setting-label" for="move-note-select">
-              <strong>Selecciona la carpeta de destino para «{treeActionModal.note.title}»</strong>
+              <strong>{t("tree.destinationFor", { title: treeActionModal.note.title })}</strong>
             </label>
             <select
               id="move-note-select"
               class="tree-modal-select"
               bind:value={modalSelectedFolder}
             >
-              <option value="">/ (Raíz del Vault)</option>
+              <option value="">{t("tree.root")}</option>
               {#each folders as f (f)}
                 <option value={f}>📁 {f}</option>
               {/each}
             </select>
           {:else if treeActionModal.kind === "delete-note"}
             <p class="tree-modal-text">
-              ¿Enviar la nota <strong>«{treeActionModal.note.title}»</strong> a la papelera? Podrás restaurarla
-              en su misma carpeta durante 30 días.
+              {t("tree.deleteNote.body", { title: treeActionModal.note.title })}
             </p>
           {:else if treeActionModal.kind === "rename-folder"}
             <label class="setting-label" for="rename-folder-input">
-              <strong>Nuevo nombre para la carpeta «{treeActionModal.folderName}»</strong>
+              <strong>{t("tree.newFolderNameFor", { folder: treeActionModal.folderName })}</strong>
             </label>
             <input
               id="rename-folder-input"
@@ -411,8 +412,7 @@
             />
           {:else if treeActionModal.kind === "delete-folder"}
             <p class="tree-modal-text">
-              ¿Qué deseas hacer con las notas y subcarpetas dentro de
-              <strong>«{treeActionModal.folderName}»</strong>?
+              {t("tree.deleteFolder.body", { folder: treeActionModal.folderName })}
             </p>
             <div class="folder-delete-choices">
               <button
@@ -420,28 +420,24 @@
                 class="trash-btn restore"
                 onclick={() => void submitTreeActionModal(true)}
               >
-                Conservar contenido (mover notas fuera de la carpeta)
+                {t("tree.deleteFolder.keep")}
               </button>
               <button
                 type="button"
                 class="danger-btn"
                 onclick={() => void submitTreeActionModal(false)}
               >
-                Eliminar carpeta y enviar contenido a la papelera
+                {t("tree.deleteFolder.trash")}
               </button>
             </div>
           {:else if treeActionModal.kind === "move-folder-vault"}
             {#if availableVaults.length === 0}
               <p class="tree-modal-text">
-                No tienes otros Vaults creados actualmente. Crea primero otro Vault desde «Gestionar
-                Vaults» para poder mover carpetas hacia él.
+                {t("tree.noOtherVaults")}
               </p>
             {:else}
               <label class="setting-label" for="move-folder-vault-select">
-                <strong
-                  >Selecciona el Vault al que deseas mover la carpeta «{treeActionModal.folderName}»
-                  y todas sus notas:</strong
-                >
+                <strong>{t("tree.chooseVault", { folder: treeActionModal.folderName })}</strong>
               </label>
               <select
                 id="move-folder-vault-select"
@@ -458,31 +454,31 @@
 
         <div class="modal-footer">
           <button type="button" class="trash-btn" onclick={() => onSetActionModal(null)}>
-            Cancelar
+            {t("common.cancel")}
           </button>
           {#if treeActionModal.kind === "delete-note"}
             <button type="button" class="danger-btn" onclick={() => void submitTreeActionModal()}>
-              Eliminar
+              {t("tree.delete")}
             </button>
           {:else if treeActionModal.kind === "delete-folder"}
-            <!-- Botones de elección directa arriba -->
+            <!-- The choice buttons are above. -->
           {:else if treeActionModal.kind === "move-folder-vault"}
             {#if availableVaults.length > 0}
               <button type="button" class="primary" onclick={() => void submitTreeActionModal()}>
-                Mover al Vault
+                {t("tree.moveToVault")}
               </button>
             {/if}
           {:else if treeActionModal.kind === "move-note"}
             <button type="button" class="primary" onclick={() => void submitTreeActionModal()}>
-              Mover nota
+              {t("tree.moveNoteButton")}
             </button>
           {:else if treeActionModal.kind === "create-folder"}
             <button type="button" class="primary" onclick={() => void submitTreeActionModal()}>
-              Crear carpeta
+              {t("tree.createFolder")}
             </button>
           {:else}
             <button type="button" class="primary" onclick={() => void submitTreeActionModal()}>
-              Guardar
+              {t("common.save")}
             </button>
           {/if}
         </div>

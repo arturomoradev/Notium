@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { pushBackHandler } from "../lib/backStack";
   import Icon from "./editors/Icon.svelte";
+  import { t } from "../lib/i18n";
+  import { formatError } from "../lib/vault/tree";
   import type { AttachmentItemDto } from "../lib/ipc/types";
   import { call, readAttachment } from "../lib/ipc/commands";
 
@@ -58,7 +60,7 @@
       items = await call("attachment_list");
       void loadPreviews();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     } finally {
       loading = false;
     }
@@ -92,7 +94,7 @@
       pendingDelete = null;
       await loadAttachments();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -103,7 +105,7 @@
       pendingDeleteOrphans = false;
       await loadAttachments();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -116,7 +118,7 @@
         if (copiedPath === filename) copiedPath = "";
       }, 2000);
     } catch (e) {
-      error = `No se pudo copiar: ${String(e)}`;
+      error = t("att.copyFailed", { msg: formatError(e) });
     }
   }
 
@@ -174,12 +176,12 @@
     class:settings-embedded-modal={embedded}
     bind:this={root}
     role={embedded ? "region" : "dialog"}
-    aria-label="Gestor de Adjuntos"
+    aria-label={t("app.attachments")}
   >
     {#if !embedded}
       <div class="modal-header">
-        <h2>📎 Archivos Adjuntos ({items.length})</h2>
-        <button class="icon-btn" onclick={onClose} aria-label="Cerrar">✕</button>
+        <h2>{t("att.title", { n: items.length })}</h2>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
       </div>
     {/if}
 
@@ -192,7 +194,7 @@
             class:active={filter === "all"}
             onclick={() => (filter = "all")}
           >
-            Todos ({items.length})
+            {t("att.all", { n: items.length })}
           </button>
           <button
             type="button"
@@ -200,7 +202,7 @@
             class:active={filter === "images"}
             onclick={() => (filter = "images")}
           >
-            Imágenes ({imagesCount})
+            {t("att.images", { n: imagesCount })}
           </button>
           <button
             type="button"
@@ -208,7 +210,7 @@
             class:active={filter === "orphans"}
             onclick={() => (filter = "orphans")}
           >
-            Huérfanos ({orphansCount})
+            {t("att.orphans", { n: orphansCount })}
           </button>
         </div>
 
@@ -218,7 +220,7 @@
             class="danger-btn small"
             onclick={() => (pendingDeleteOrphans = true)}
           >
-            Eliminar huérfanos ({orphansCount})
+            {t("att.deleteOrphans", { n: orphansCount })}
           </button>
         {/if}
       </div>
@@ -226,7 +228,7 @@
       <div class="attachments-search">
         <input
           type="text"
-          placeholder="Buscar por nombre o nota que lo usa…"
+          placeholder={t("att.search")}
           bind:value={searchQuery}
         />
       </div>
@@ -237,26 +239,22 @@
 
       {#if pendingDelete}
         <div class="vault-delete-confirm">
-          <strong>⚠️ ¿Eliminar adjunto «{pendingDelete.filename}»?</strong>
+          <strong>{t("att.confirmDelete", { name: pendingDelete.filename })}</strong>
           {#if !pendingDelete.is_orphan}
-            <p>
-              Este archivo está en uso por <strong
-                >{pendingDelete.referencing_notes.length} nota(s)</strong
-              >. Si lo eliminas, los enlaces e incrustaciones dejarán de mostrarse.
-            </p>
+            <p>{t("att.inUse", { n: pendingDelete.referencing_notes.length })}</p>
           {:else}
-            <p>Este archivo es huérfano (no está referenciado por ninguna nota activa).</p>
+            <p>{t("att.isOrphan")}</p>
           {/if}
           <div class="vault-delete-actions">
             <button type="button" class="trash-btn" onclick={() => (pendingDelete = null)}>
-              Cancelar
+              {t("common.cancel")}
             </button>
             <button
               type="button"
               class="danger-btn"
               onclick={() => void deleteAttachment(pendingDelete!)}
             >
-              Sí, eliminar adjunto
+              {t("att.confirmDelete.yes")}
             </button>
           </div>
         </div>
@@ -264,33 +262,31 @@
 
       {#if pendingDeleteOrphans}
         <div class="vault-delete-confirm">
-          <strong>⚠️ ¿Eliminar todos los {orphansCount} adjuntos huérfanos?</strong>
+          <strong>{t("att.confirmOrphans", { n: orphansCount })}</strong>
           <p>
-            Esta acción borrará del Vault los archivos que no están enlazados por ninguna nota. <strong
-              >No se puede deshacer.</strong
-            >
+            {t("att.confirmOrphans.body")} <strong>{t("trash.cannotUndo")}</strong>
           </p>
           <div class="vault-delete-actions">
             <button type="button" class="trash-btn" onclick={() => (pendingDeleteOrphans = false)}>
-              Cancelar
+              {t("common.cancel")}
             </button>
             <button type="button" class="danger-btn" onclick={() => void deleteOrphans()}>
-              Sí, eliminar todos los huérfanos
+              {t("att.confirmOrphans.yes")}
             </button>
           </div>
         </div>
       {/if}
 
       {#if loading}
-        <div class="list-caption">Cargando adjuntos…</div>
+        <div class="list-caption">{t("att.loading")}</div>
       {:else if items.length === 0}
         <div class="trash-empty">
           <Icon name="attachment" size={28} />
-          <span>El Vault no tiene archivos adjuntos en <code>attachments/</code>.</span>
+          <span>{t("att.none")} <code>attachments/</code>.</span>
         </div>
       {:else if filteredItems.length === 0}
         <div class="trash-empty">
-          <span>No hay adjuntos que coincidan con el filtro actual.</span>
+          <span>{t("att.noMatch")}</span>
         </div>
       {:else}
         <div class="attachments-grid">
@@ -319,15 +315,15 @@
 
                 <div class="att-status">
                   {#if item.is_orphan}
-                    <span class="badge orphan-badge">⚠️ Huérfano</span>
+                    <span class="badge orphan-badge">{t("att.orphanBadge")}</span>
                   {:else}
-                    <span class="att-refs-label">Usado en:</span>
+                    <span class="att-refs-label">{t("att.usedIn")}</span>
                     <div class="att-refs-list">
                       {#each item.referencing_notes as ref (ref.note_id)}
                         <button
                           type="button"
                           class="att-ref-pill"
-                          title="Abrir nota «{ref.title}»"
+                          title={t("att.openNote", { title: ref.title })}
                           onclick={() => {
                             onOpenNote(ref.note_id);
                             onClose();
@@ -345,21 +341,17 @@
                 <button
                   type="button"
                   class="trash-btn small"
-                  title="Copiar sintaxis ![[{item.filename}]]"
+                  title={t("att.copySyntax", { name: item.filename })}
                   onclick={() => void copyEmbed(item.filename)}
                 >
-                  {#if copiedPath === item.filename}
-                    ✓ Copiado
-                  {:else}
-                    Copiar ![[…]]
-                  {/if}
+                  {copiedPath === item.filename ? t("common.copied") : t("att.copyEmbed")}
                 </button>
                 <button
                   type="button"
                   class="trash-btn danger small"
-                  title="Eliminar adjunto"
+                  title={t("att.delete")}
                   onclick={() => (pendingDelete = item)}
-                  aria-label="Eliminar"
+                  aria-label={t("tree.delete")}
                 >
                   <Icon name="trash" size={14} />
                 </button>
@@ -372,7 +364,7 @@
 
     {#if !embedded}
       <div class="modal-footer">
-        <button type="button" class="primary" onclick={onClose}>Cerrar</button>
+        <button type="button" class="primary" onclick={onClose}>{t("common.close")}</button>
       </div>
     {/if}
   </div>

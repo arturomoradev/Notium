@@ -3,6 +3,8 @@
   import { pushBackHandler } from "../lib/backStack";
   import { call } from "../lib/ipc/commands";
   import Icon from "./editors/Icon.svelte";
+  import { t } from "../lib/i18n";
+  import { formatError } from "../lib/vault/tree";
   import type { VaultBackupBundleDto, VaultInfoDto, VaultProfileDto } from "../lib/ipc/types";
 
   interface Props {
@@ -43,14 +45,14 @@
     try {
       profiles = await call("vault_list_profiles");
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
   async function saveInitialVaultName(): Promise<void> {
     const trimmed = initialVaultName.trim();
     if (!trimmed) {
-      error = "Escribe un nombre para tu Vault inicial.";
+      error = t("vault.nameRequired");
       return;
     }
     error = "";
@@ -61,7 +63,7 @@
       onSwitched(info);
       onClose();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -74,7 +76,7 @@
       onSwitched(info);
       onClose();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -90,7 +92,7 @@
       onSwitched(info);
       onClose();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -104,9 +106,9 @@
       pendingDeleteVault = null;
       await loadProfiles();
       onSwitched(nextInfo);
-      statusMsg = `El Vault «${target.name}» fue eliminado permanentemente.`;
+      statusMsg = t("vault.deleted", { name: target.name });
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
       pendingDeleteVault = null;
     }
   }
@@ -120,13 +122,13 @@
   async function browseFolder(): Promise<void> {
     error = "";
     try {
-      const selected = await call("vault_pick_folder");
+      const selected = await call("vault_pick_folder", { title: t("vault.pickFolder") });
       if (selected) {
         customPath = selected;
         await switchVault(selected);
       }
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -142,7 +144,7 @@
       window as unknown as { NotiumAndroid?: { saveJsonDocument: (f: string, c: string) => void } }
     ).NotiumAndroid;
     if (!bridge?.saveJsonDocument) {
-      return { ok: false, message: "No disponible" };
+      return { ok: false, message: t("vault.unavailable") };
     }
     return new Promise((resolve) => {
       const handler = (ev: Event) => {
@@ -161,7 +163,7 @@
     statusMsg = "";
     exporting = true;
     exportProgress = 8;
-    exportStage = "Recopilando notas y adjuntos del Vault…";
+    exportStage = t("vault.export.collecting");
 
     try {
       const bundle = await call("vault_export_bundle");
@@ -176,13 +178,13 @@
       }
 
       exportProgress = 88;
-      exportStage = "Generando paquete .notium.json…";
+      exportStage = t("vault.export.generating");
       await sleep(60);
       const json = JSON.stringify(bundle, null, 2);
       const filename = `${bundle.vault_name}-backup-${bundle.exported_at}.notium.json`;
 
       exportProgress = 95;
-      exportStage = "Elige dónde guardar el archivo exportado…";
+      exportStage = t("vault.export.choose");
 
       // 1. Native Android Storage Access Framework (ACTION_CREATE_DOCUMENT)
       const hasAndroidBridge = Boolean(
@@ -193,12 +195,12 @@
         const res = await saveWithAndroidBridge(filename, json);
         if (!res.ok) {
           exportStage = "";
-          statusMsg = "Exportación cancelada.";
+          statusMsg = t("vault.export.cancelled");
           return;
         }
         exportProgress = 100;
-        exportStage = "¡Exportación completada!";
-        statusMsg = `Archivo guardado correctamente (${bundle.entries.length} notas/adjuntos incluidos).`;
+        exportStage = t("vault.export.done");
+        statusMsg = t("vault.export.savedNative", { n: bundle.entries.length });
         return;
       }
 
@@ -220,7 +222,7 @@
             suggestedName: filename,
             types: [
               {
-                description: "Paquete de respaldo Notium (.json)",
+                description: t("vault.export.fileType"),
                 accept: { "application/json": [".json"] },
               },
             ],
@@ -229,8 +231,8 @@
           await writable.write(json);
           await writable.close();
           exportProgress = 100;
-          exportStage = "¡Exportación completada!";
-          statusMsg = `Copia guardada en la ubicación elegida (${bundle.entries.length} archivos empaquetados en 1 archivo).`;
+          exportStage = t("vault.export.done");
+          statusMsg = t("vault.export.savedPicker", { n: bundle.entries.length });
           return;
         } catch (pickerErr) {
           const msg = String(pickerErr);
@@ -239,7 +241,7 @@
             msg.toLowerCase().includes("aborted") ||
             msg.toLowerCase().includes("cancel")
           ) {
-            statusMsg = "Exportación cancelada.";
+            statusMsg = t("vault.export.cancelled");
             return;
           }
           throw pickerErr;
@@ -255,9 +257,9 @@
       a.click();
       URL.revokeObjectURL(url);
       exportProgress = 100;
-      statusMsg = `Copia descargada como «${filename}» (${bundle.entries.length} notas/adjuntos en 1 archivo).`;
+      statusMsg = t("vault.export.downloaded", { file: filename, n: bundle.entries.length });
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     } finally {
       setTimeout(() => {
         exporting = false;
@@ -273,11 +275,11 @@
       const text = await file.text();
       const bundle = JSON.parse(text) as VaultBackupBundleDto;
       const info = await call("vault_import_bundle", { bundle });
-      statusMsg = `Se importaron ${bundle.entries.length} archivos en «${info.name}».`;
+      statusMsg = t("vault.imported", { n: bundle.entries.length, name: info.name });
       onSwitched(info);
       onRestoredOrSwitched?.();
     } catch (e) {
-      error = String(e);
+      error = formatError(e);
     }
   }
 
@@ -300,14 +302,14 @@
 <svelte:window onmousedown={onDocMousedown} onkeydown={onKeydown} />
 
 <div class="modal-overlay">
-  <div class="modal vault-modal" bind:this={root} role="dialog" aria-label="Gestión de Vaults">
+  <div class="modal vault-modal" bind:this={root} role="dialog" aria-label={t("vault.title")}>
     <div class="modal-header">
       <h2>
         <Icon name="folder" size={16} />
-        {firstRun ? "¡Bienvenido! Nombra tu Vault principal" : "Gestión de Vaults"}
+        {firstRun ? t("vault.welcome") : t("vault.title")}
       </h2>
       {#if !firstRun}
-        <button class="icon-btn" onclick={onClose} aria-label="Cerrar">✕</button>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
       {/if}
     </div>
 
@@ -321,20 +323,17 @@
 
       {#if firstRun}
         <div class="vault-section">
-          <strong>¿Qué nombre quieres ponerle a tu Vault por defecto?</strong>
-          <span class="setting-hint">
-            Aquí se guardarán tus notas iniciales. Puedes crear más Vaults o cambiar entre ellos en
-            cualquier momento.
-          </span>
+          <strong>{t("vault.firstName")}</strong>
+          <span class="setting-hint">{t("vault.firstName.hint")}</span>
           <div class="vault-input-row">
             <input
               type="text"
-              placeholder="Ej. Mis Notas, Personal, Universidad…"
+              placeholder={t("vault.firstName.placeholder")}
               bind:value={initialVaultName}
               onkeydown={(e) => e.key === "Enter" && void saveInitialVaultName()}
             />
             <button type="button" class="primary" onclick={() => void saveInitialVaultName()}>
-              Comenzar
+              {t("vault.start")}
             </button>
           </div>
         </div>
@@ -342,7 +341,7 @@
         <div class="vault-section">
           <div class="vault-active-row">
             <div>
-              <strong>Vault activo: {currentVault?.name ?? "Notium"}</strong>
+              <strong>{t("vault.active", { name: currentVault?.name ?? "Notium" })}</strong>
               <div class="setting-hint">{currentVault?.root ?? ""}</div>
             </div>
           </div>
@@ -350,32 +349,32 @@
 
         {#if pendingDeleteVault}
           <div class="vault-delete-confirm">
-            <strong>⚠️ ¿Eliminar permanentemente el Vault «{pendingDeleteVault.name}»?</strong>
+            <strong>{t("vault.confirmDelete", { name: pendingDeleteVault.name })}</strong>
             <p>
-              Esta acción borrará la carpeta <code>{pendingDeleteVault.path}</code> con todas sus
-              notas y adjuntos.
-              <strong>Esta acción NO se puede deshacer.</strong>
+              {t("vault.confirmDelete.before")} <code>{pendingDeleteVault.path}</code>
+              {t("vault.confirmDelete.after")}
+              <strong>{t("vault.confirmDelete.irreversible")}</strong>
             </p>
             <div class="vault-delete-actions">
               <button type="button" class="trash-btn" onclick={() => (pendingDeleteVault = null)}>
-                Cancelar
+                {t("common.cancel")}
               </button>
               <button type="button" class="danger-btn" onclick={() => void confirmDeleteVault()}>
-                Sí, eliminar permanentemente
+                {t("vault.confirmDelete.yes")}
               </button>
             </div>
           </div>
         {/if}
 
         <div class="vault-section">
-          <strong>Vaults disponibles ({profiles.length})</strong>
+          <strong>{t("vault.available", { n: profiles.length })}</strong>
           <div class="vault-list">
             {#each profiles as p (p.path)}
               <div class="vault-row" class:active={p.active}>
                 <div class="vault-row-info">
                   <strong
                     >{p.name}
-                    {#if p.active}<span class="badge md">Activo</span>{/if}</strong
+                    {#if p.active}<span class="badge md">{t("vault.activeBadge")}</span>{/if}</strong
                   >
                   <span class="trash-meta">{p.path}</span>
                 </div>
@@ -386,13 +385,13 @@
                       class="trash-btn restore"
                       onclick={() => void switchVault(p.path)}
                     >
-                      Abrir
+                      {t("vault.open")}
                     </button>
                   {/if}
                   <button
                     type="button"
                     class="trash-btn danger"
-                    title="Eliminar este Vault permanentemente"
+                    title={t("vault.deleteTitle")}
                     onclick={() => (pendingDeleteVault = p)}
                   >
                     <Icon name="trash" size={14} />
@@ -404,47 +403,43 @@
         </div>
 
         <div class="vault-section">
-          <strong>Crear nuevo Vault</strong>
+          <strong>{t("vault.create")}</strong>
           <div class="vault-input-row">
             <input
               type="text"
-              placeholder="Nombre del nuevo Vault (ej. Trabajo, Universidad…)"
+              placeholder={t("vault.create.placeholder")}
               bind:value={newVaultName}
               onkeydown={(e) => e.key === "Enter" && void createNamedVault()}
             />
             <button type="button" class="primary" onclick={() => void createNamedVault()}
-              >Crear</button
+              >{t("vault.create.button")}</button
             >
           </div>
         </div>
 
         {#if isDesktop}
           <div class="vault-section">
-            <strong>Abrir carpeta de Vault existente (PC)</strong>
+            <strong>{t("vault.openFolder")}</strong>
             <div class="vault-input-row">
               <input
                 type="text"
-                placeholder="Ruta absoluta (ej. D:\Notas\MiVault)"
+                placeholder={t("vault.openFolder.placeholder")}
                 bind:value={customPath}
                 onkeydown={(e) => e.key === "Enter" && void openCustomPath()}
               />
               <button type="button" class="trash-btn" onclick={() => void browseFolder()}
-                >Examinar…</button
+                >{t("vault.browse")}</button
               >
               <button type="button" class="trash-btn restore" onclick={() => void openCustomPath()}
-                >Abrir ruta</button
+                >{t("vault.openPath")}</button
               >
             </div>
           </div>
         {/if}
 
         <div class="vault-section">
-          <strong>Respaldo / Portabilidad (Exportar e Importar)</strong>
-          <span class="setting-hint">
-            Al exportar se empaquetan todas las notas y adjuntos en un único archivo <code
-              >.notium.json</code
-            > y se abre el explorador de archivos para que elijas dónde guardarlo.
-          </span>
+          <strong>{t("vault.backup")}</strong>
+          <span class="setting-hint">{t("vault.backup.hint")}</span>
 
           {#if exporting}
             <div class="export-progress-wrap" role="status" aria-live="polite">
@@ -465,7 +460,7 @@
               disabled={exporting}
               onclick={() => void exportVault()}
             >
-              {exporting ? "Exportando…" : "Exportar Vault…"}
+              {exporting ? t("vault.exporting") : t("vault.export")}
             </button>
             <button
               type="button"
@@ -473,7 +468,7 @@
               disabled={exporting}
               onclick={() => importInput?.click()}
             >
-              Importar paquete…
+              {t("vault.import")}
             </button>
             <input
               bind:this={importInput}
@@ -489,7 +484,7 @@
 
     {#if !firstRun}
       <div class="modal-footer">
-        <button type="button" class="primary" onclick={onClose}>Cerrar</button>
+        <button type="button" class="primary" onclick={onClose}>{t("common.close")}</button>
       </div>
     {/if}
   </div>

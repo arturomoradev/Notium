@@ -32,6 +32,12 @@ Stop-Process -Name Notium -ErrorAction SilentlyContinue
 Copy-Item "target\release\notium.exe" "<INSTALL_DIR>\Notium.exe" -Force
 ```
 
+The Windows installer (NSIS) is built alongside the bare exe for releases. Only an installed copy shows its update notifications under Notium's own name and icon (the installer registers the app's identity with Windows); the bare exe keeps working without it:
+```powershell
+npm run build:installer
+# -> target\release\bundle\nsis\Notium_<version>_x64-setup.exe (and target\release\notium.exe)
+```
+
 ### 1.4 Android
 
 1. Check if an Android device is connected by running `adb devices`.

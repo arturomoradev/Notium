@@ -1,3 +1,28 @@
+const STORAGE_KEY = "notium.marquee";
+
+/** Whether long titles scroll (Settings > General); off shows them cut with an ellipsis. */
+export function marqueeEnabled(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setMarqueeEnabled(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, "off");
+  } catch {
+    // Storage unavailable: the choice only lasts this session.
+  }
+  document.documentElement.dataset.marquee = on ? "on" : "off";
+}
+
+if (typeof document !== "undefined") {
+  document.documentElement.dataset.marquee = marqueeEnabled() ? "on" : "off";
+}
+
 /**
  * Svelte action: when the text of `node` doesn't fit, its `.marquee-inner` child scrolls from
  * right to left to show the end, pauses, and starts over (CSS in app.css, off with reduced

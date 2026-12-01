@@ -45,7 +45,10 @@
 
   import { syncSystemBars } from "./lib/androidBars";
   import { pushBackHandler } from "./lib/backStack";
+  import { checkForUpdateIfDue, listenUpdateNotificationTap } from "./lib/updateCheck";
+  import { openExternal } from "./lib/openExternal";
   import { layout } from "./lib/layout.svelte";
+  import { lang, t } from "./lib/i18n";
 
   // Docked desktop layout vs. the compact phone-style UI (see lib/layout).
   const isDesktop = $derived(!layout.compact);
@@ -391,7 +394,7 @@
                 localContent: currentEditor()?.getContent() ?? activeNoteContent,
                 diskContent: disk.content,
                 diskRev: disk.rev,
-                detectedAt: new Date().toLocaleTimeString("es-ES"),
+                detectedAt: new Date().toLocaleTimeString(lang),
               });
               // The local text now lives in the conflict entry.
               status = "Conflicto detectado";
@@ -513,7 +516,7 @@
               localContent: currentEditor()?.getContent() ?? activeNoteContent,
               diskContent: note.content,
               diskRev: note.rev,
-              detectedAt: new Date().toLocaleTimeString("es-ES"),
+              detectedAt: new Date().toLocaleTimeString(lang),
             });
           } else {
             activeNoteContent = note.content;
@@ -541,7 +544,7 @@
     try {
       const note = await call("note_create", {
         kind: "markdown",
-        title: null,
+        title: t("note.untitled", { n: Math.floor(Date.now() / 1000) }),
         folder: folder ?? activeFolder ?? null,
       });
       if (initialContent) {
@@ -689,6 +692,12 @@
   onMount(() => pushBackHandler(onBack));
 
   onMount(() => {
+    const unlisten = listenUpdateNotificationTap();
+    void checkForUpdateIfDue();
+    return () => void unlisten.then((u) => u?.unregister());
+  });
+
+  onMount(() => {
     // Subscribe to backend events before initializing the vault so none are
     // missed, and release a subscription that resolves after teardown.
     let disposed = false;
@@ -786,14 +795,14 @@
   {/if}
 
   {#if isDesktop}
-    <nav class="desktop-ribbon" aria-label="Barra de acciones">
+    <nav class="desktop-ribbon" aria-label={t("app.ribbon")}>
       <div class="ribbon-top">
         <button
           class="ribbon-btn"
           class:active={sidebarOpen}
           onclick={() => (sidebarOpen = !sidebarOpen)}
-          title={sidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral"}
-          aria-label="Barra lateral"
+          title={sidebarOpen ? t("app.sidebar.hide") : t("app.sidebar.show")}
+          aria-label={t("app.sidebar")}
         >
           <Icon name="sidebar" size={18} />
         </button>
@@ -801,23 +810,23 @@
       <div class="ribbon-actions">
         <button
           class="ribbon-btn"
-          title="Buscar notas (Ctrl+K)"
+          title={t("app.searchNotes")}
           onclick={() => (paletteOpen = true)}><Icon name="search" size={18} /></button
         >
         <button
           class="ribbon-btn"
           class:active={sidebarOpen && drawerView === "tags"}
-          title="Etiquetas (Tags)"
+          title={t("app.tags")}
           onclick={() => ((sidebarOpen = true), (drawerView = "tags"))}
           ><Icon name="hash" size={18} /></button
         >
-        <button class="ribbon-btn" title="Nueva nota" onclick={() => void createNote()}
+        <button class="ribbon-btn" title={t("app.newNote")} onclick={() => void createNote()}
           ><Icon name="note-new" size={18} /></button
         >
         <button
           class="ribbon-btn"
           class:active={panelOpen}
-          title={panelOpen ? "Ocultar backlinks" : "Mostrar backlinks"}
+          title={panelOpen ? t("app.backlinks.hide") : t("app.backlinks.show")}
           onclick={() => (panelOpen = !panelOpen)}><Icon name="link" size={18} /></button
         >
       </div>
@@ -825,20 +834,20 @@
         <button
           class="ribbon-btn"
           class:active={attachmentsModalOpen}
-          title="Gestor de adjuntos"
+          title={t("app.attachments")}
           onclick={() => (attachmentsModalOpen = true)}><Icon name="attachment" size={18} /></button
         >
         <button
           class="ribbon-btn"
           class:active={trashOpen}
-          title="Papelera"
+          title={t("app.trash")}
           onclick={() => (trashOpen = true)}><Icon name="trash" size={18} /></button
         >
         <button
           class="ribbon-btn"
           title={settingsStore.resolvedTheme === "light"
-            ? "Cambiar a tema oscuro"
-            : "Cambiar a tema claro"}
+            ? t("app.toDark")
+            : t("app.toLight")}
           onclick={toggleTheme}
           ><Icon
             name={settingsStore.resolvedTheme === "light" ? "moon" : "sun"}
@@ -853,7 +862,7 @@
         >
         <button
           class="ribbon-btn"
-          title="Ajustes"
+          title={t("app.settings")}
           onclick={() => ((settingsInitialTab = "general"), (settingsOpen = true))}
           ><Icon name="settings" size={18} /></button
         >
@@ -901,7 +910,7 @@
         <button
           class="floating-btn"
           onclick={() => (sidebarOpen = !sidebarOpen)}
-          aria-label="Barra lateral"><Icon name="sidebar" size={18} /></button
+          aria-label={t("app.sidebar")}><Icon name="sidebar" size={18} /></button
         >
       {/if}
       <span class="top-title">
@@ -929,8 +938,8 @@
           <button
             class="floating-btn"
             onclick={toggleViewMode}
-            aria-label={viewMode === "edit" ? "Cambiar a Solo vista" : "Cambiar a Vista en vivo"}
-            title={viewMode === "edit" ? "Solo vista" : "Vista en vivo"}
+            aria-label={viewMode === "edit" ? t("app.toReading") : t("app.toLive")}
+            title={viewMode === "edit" ? t("app.reading") : t("app.live")}
           >
             <Icon name={viewMode === "edit" ? "book" : "pencil"} size={18} />
           </button>
@@ -939,47 +948,47 @@
           <button
             class="floating-btn"
             onclick={() => (moreOpen = !moreOpen)}
-            aria-label="Más acciones"><Icon name="dots" size={18} /></button
+            aria-label={t("app.more")}><Icon name="dots" size={18} /></button
           >
           {#if moreOpen}
             <div class="menu-popover">
               <button class="more-item" onclick={() => ((moreOpen = false), void renameNote())}
-                >✏️ Renombrar nota</button
+                >{t("menu.renameNote")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), void moveNote())}
-                >📂 Mover a carpeta</button
+                >{t("menu.moveToFolder")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), void deleteNote())}
-                >🗑️ Eliminar nota</button
+                >{t("menu.deleteNote")}</button
               >
               <div class="menu-sep"></div>
               <button
                 class="more-item"
                 onclick={() => ((moreOpen = false), (panelOpen = !panelOpen))}
-                >{panelOpen ? "🔗 Ocultar backlinks" : "🔗 Mostrar backlinks"}</button
+                >{panelOpen ? t("menu.hideBacklinks") : t("menu.showBacklinks")}</button
               >
               <button
                 class="more-item"
                 onclick={() => ((moreOpen = false), editorStore.toggleFullWidth())}
-                >{editorStore.fullWidth ? "📖 Ancho de lectura" : "↔️ Ancho completo"}</button
+                >{editorStore.fullWidth ? t("menu.readingWidth") : t("menu.fullWidth")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), toggleTheme())}
-                >{settingsStore.resolvedTheme === "light" ? "🌙 Tema oscuro" : "☀️ Tema claro"}</button
+                >{settingsStore.resolvedTheme === "light" ? t("menu.darkTheme") : t("menu.lightTheme")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), openSyncSettings())}
-                >☁️ Sincronización Cloud</button
+                >{t("menu.sync")}</button
               >
               <button
                 class="more-item"
-                onclick={() => ((moreOpen = false), (attachmentsModalOpen = true))}>📎 Adjuntos</button
+                onclick={() => ((moreOpen = false), (attachmentsModalOpen = true))}>{t("menu.attachments")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), (trashOpen = true))}
-                >🗑️ Papelera</button
+                >{t("menu.trash")}</button
               >
               <button
                 class="more-item"
                 onclick={() => ((moreOpen = false), (vaultModalOpen = true))}
-                >🗄️ Gestionar Vaults</button
+                >{t("menu.vaults")}</button
               >
               <button
                 class="more-item"
@@ -987,7 +996,7 @@
                   (moreOpen = false),
                   (settingsInitialTab = "general"),
                   (settingsOpen = true)
-                )}>⚙️ Ajustes</button
+                )}>{t("menu.settings")}</button
               >
             </div>
           {/if}
@@ -1000,18 +1009,18 @@
         <span>{error}</span>
         <button
           class="error-banner-dismiss"
-          onclick={() => ((error = ""), void save(), void refresh())}>Reintentar</button
+          onclick={() => ((error = ""), void save(), void refresh())}>{t("common.retry")}</button
         >
       </div>
     {/if}
     {#if externalChanged}
       <div class="reload-banner">
-        <span>Esta nota cambió en el disco y tiene cambios locales.</span>
+        <span>{t("app.externalChanged")}</span>
         <div class="reload-banner-actions">
           <button onclick={() => ((panelOpen = true), (panelTab = "conflicts"))}
-            >Resolver conflicto</button
+            >{t("app.resolveConflict")}</button
           >
-          <button onclick={() => void reloadActive()}>Recargar del disco</button>
+          <button onclick={() => void reloadActive()}>{t("app.reloadFromDisk")}</button>
         </div>
       </div>
     {/if}
@@ -1039,15 +1048,15 @@
         </div>
       {/if}
       {#if attachmentMenu}
-        <div class="attachment-menu" role="dialog" aria-label="Añadir adjunto">
+        <div class="attachment-menu" role="dialog" aria-label={t("app.addAttachment")}>
           {#if layout.mobilePlatform}<button onclick={() => cameraInput?.click()}
-              >Tomar foto (Cámara)</button
+              >{t("app.takePhoto")}</button
             >{/if}
           <button onclick={() => galleryInput?.click()}
-            >{layout.mobilePlatform ? "Cargar archivo / Galería" : "Cargar archivo"}</button
+            >{layout.mobilePlatform ? t("app.loadFileGallery") : t("app.loadFile")}</button
           >
           <button class="attachment-cancel" onclick={() => (attachmentMenu = false)}
-            >Cancelar</button
+            >{t("common.cancel")}</button
           >
         </div>
       {/if}
@@ -1068,12 +1077,12 @@
     {:else}
       <div class="empty">
         <Icon name="file" size={32} />
-        <p>Selecciona una nota o crea una nueva.</p>
+        <p>{t("app.empty")}</p>
       </div>
       <div class="create-fab">
         {#if createMenuOpen}
           <button class="create-fab-option" onclick={() => void createNote()}>
-            <Icon name="file" size={18} /> Nota .md
+            <Icon name="file" size={18} /> {t("app.newMdNote")}
           </button>
           <button class="create-fab-option" onclick={() => void createNote(undefined, "- [ ] ")}>
             <Icon name="checklist" size={18} /> Checklist
@@ -1081,7 +1090,7 @@
         {/if}
         <button
           class="create-fab-main"
-          aria-label={createMenuOpen ? "Cancelar" : "Nueva nota"}
+          aria-label={createMenuOpen ? t("common.cancel") : t("app.newNote")}
           aria-expanded={createMenuOpen}
           onclick={() => (createMenuOpen = !createMenuOpen)}
         >

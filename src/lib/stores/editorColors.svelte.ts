@@ -1,26 +1,28 @@
+import { t } from "../i18n";
+
 /**
  * Per-device editor colours (headings, bold, italic, background…) for each theme, plus an
  * optional user CSS file. Applied as CSS variables that app.css reads with its own defaults
  * as fallback, so an unset colour keeps the theme's look.
  */
 export const EDITOR_COLOR_KEYS = [
-  { key: "bg", label: "Fondo (editor y app)" },
-  { key: "text", label: "Texto (editor y app)" },
-  { key: "h1", label: "Heading 1" },
-  { key: "h2", label: "Heading 2" },
-  { key: "h3", label: "Heading 3" },
-  { key: "h4", label: "Heading 4" },
-  { key: "h5", label: "Heading 5" },
-  { key: "h6", label: "Heading 6" },
-  { key: "bold", label: "Negrita" },
-  { key: "italic", label: "Cursiva" },
-  { key: "strike", label: "Tachado" },
-  { key: "highlight", label: "Fondo del resaltado ==texto==" },
-  { key: "code", label: "Código en línea" },
-  { key: "link", label: "Enlaces y color de acento" },
-  { key: "tag", label: "Etiquetas #tag" },
-  { key: "quote", label: "Borde de las citas" },
-  { key: "marker", label: "Viñetas y números de lista" },
+  { key: "bg", label: t("colors.key.bg") },
+  { key: "text", label: t("colors.key.text") },
+  { key: "h1", label: t("colors.key.h", { n: 1 }) },
+  { key: "h2", label: t("colors.key.h", { n: 2 }) },
+  { key: "h3", label: t("colors.key.h", { n: 3 }) },
+  { key: "h4", label: t("colors.key.h", { n: 4 }) },
+  { key: "h5", label: t("colors.key.h", { n: 5 }) },
+  { key: "h6", label: t("colors.key.h", { n: 6 }) },
+  { key: "bold", label: t("colors.key.bold") },
+  { key: "italic", label: t("colors.key.italic") },
+  { key: "strike", label: t("colors.key.strike") },
+  { key: "highlight", label: t("colors.key.highlight") },
+  { key: "code", label: t("colors.key.code") },
+  { key: "link", label: t("colors.key.link") },
+  { key: "tag", label: t("colors.key.tag") },
+  { key: "quote", label: t("colors.key.quote") },
+  { key: "marker", label: t("colors.key.marker") },
 ] as const;
 
 export type EditorColorKey = (typeof EDITOR_COLOR_KEYS)[number]["key"];
@@ -195,9 +197,9 @@ class EditorColorsStore {
   /** Saves the current colours and CSS under `name`, replacing a saved theme of that name. */
   saveTheme(name: string): string {
     const n = name.trim();
-    if (!n) return "Escribe un nombre para el tema.";
+    if (!n) return t("colors.msg.nameRequired");
     if (BUILT_IN_THEMES.some((t) => t.name.toLowerCase() === n.toLowerCase())) {
-      return `«${n}» es un tema incluido; usa otro nombre.`;
+      return t("colors.msg.builtInName", { name: n });
     }
     const theme: SavedTheme = {
       name: n,
@@ -207,7 +209,7 @@ class EditorColorsStore {
     const replaced = this.themes.some((t) => t.name.toLowerCase() === n.toLowerCase());
     this.themes = [...this.themes.filter((t) => t.name.toLowerCase() !== n.toLowerCase()), theme];
     this.persist();
-    return replaced ? `Tema «${n}» actualizado.` : `Tema «${n}» guardado.`;
+    return t(replaced ? "colors.msg.updated" : "colors.msg.saved", { name: n });
   }
 
   applySaved(theme: SavedTheme): void {
@@ -248,13 +250,13 @@ class EditorColorsStore {
     if (/\.css$/i.test(name)) {
       this.customCss = { name, css: text };
       this.persist();
-      return `CSS «${name}» aplicado.`;
+      return t("colors.msg.cssApplied", { name });
     }
     let data: unknown;
     try {
       data = JSON.parse(text);
     } catch {
-      return "El archivo no es un JSON válido.";
+      return t("colors.msg.badJson");
     }
     const obj = (data ?? {}) as Record<string, unknown>;
     const perTheme = "dark" in obj || "light" in obj;
@@ -267,10 +269,10 @@ class EditorColorsStore {
     const count = Object.keys(
       perTheme ? { ...clean(obj.dark), ...clean(obj.light) } : clean(obj),
     ).length;
-    if (count === 0) return "El JSON no tiene colores reconocidos (#rrggbb).";
+    if (count === 0) return t("colors.msg.noColors");
     this.colors = next;
     this.persist();
-    return `${count} colores importados.`;
+    return t("colors.msg.imported", { n: count });
   }
 
   private persist(): void {

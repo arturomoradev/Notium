@@ -214,7 +214,7 @@ impl SyncClient {
             .map_err(|e| format_ureq_error("POST /sync/push", e))?;
 
         res.into_json::<PushResponse>()
-            .map_err(|e| format!("Error decodificando respuesta del servidor en push: {e}"))
+            .map_err(|e| format!("Failed to decode the server's push response: {e}"))
     }
 
     pub fn pull(&self, since: Option<&str>) -> Result<PullResponse, String> {
@@ -237,7 +237,7 @@ impl SyncClient {
             .map_err(|e| format_ureq_error("GET /sync/pull", e))?;
 
         res.into_json::<PullResponse>()
-            .map_err(|e| format!("Error decodificando respuesta del servidor en pull: {e}"))
+            .map_err(|e| format!("Failed to decode the server's pull response: {e}"))
     }
 
     pub fn push_blob(&self, hash: &str, path: &str, data: &[u8]) -> Result<(), String> {
@@ -295,7 +295,7 @@ impl SyncClient {
         use std::io::Read;
         res.into_reader()
             .read_to_end(&mut bytes)
-            .map_err(|e| format!("Error leyendo el contenido de la nota: {e}"))?;
+            .map_err(|e| format!("Failed to read the note content: {e}"))?;
         Ok(Some(bytes))
     }
 
@@ -330,7 +330,7 @@ impl SyncClient {
         use std::io::Read;
         res.into_reader()
             .read_to_end(&mut bytes)
-            .map_err(|e| format!("Error leyendo bytes de adjunto: {e}"))?;
+            .map_err(|e| format!("Failed to read the attachment bytes: {e}"))?;
         Ok(Some(bytes))
     }
 }
@@ -339,10 +339,10 @@ fn format_ureq_error(endpoint: &str, err: ureq::Error) -> String {
     match err {
         ureq::Error::Status(code, resp) => {
             let body = resp.into_string().unwrap_or_default();
-            format!("Servidor {endpoint} respondió con error HTTP {code}: {body}")
+            format!("Server {endpoint} responded with HTTP error {code}: {body}")
         }
         ureq::Error::Transport(t) => {
-            format!("Error de conexión al servidor {endpoint}: {t}")
+            format!("Could not connect to server {endpoint}: {t}")
         }
     }
 }
@@ -1365,12 +1365,12 @@ pub fn run_sync_cycle(
     }
     if too_big > 0 {
         return Err(CommandError::Io(format!(
-            "{too_big} cambios no se sincronizan: la nota supera 5 MB"
+            "{too_big} changes don't sync: the note is over 5 MB"
         )));
     }
     if rejected > 0 {
         return Err(CommandError::Io(format!(
-            "El servidor rechazó {rejected} cambios; siguen pendientes"
+            "The server rejected {rejected} changes; they're still pending"
         )));
     }
     Ok(report)

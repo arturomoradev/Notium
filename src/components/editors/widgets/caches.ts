@@ -1,6 +1,7 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { call } from "../../../lib/ipc/commands";
 import { noteTitleSource } from "../../../lib/links/noteTitleSource";
+import { t } from "../../../lib/i18n";
 
 export interface WikiCompletionEntry {
   label: string;
@@ -152,7 +153,7 @@ export async function buildWikiCompletionEntries(
   const currentHeadings = extractHeadingsFromMarkdown(currentDocText);
   if (!query.trim() && currentHeadings.length > 0) {
     entries.push({
-      label: "§ Enlazar sección de esta nota (#…)",
+      label: t("complete.linkSection"),
       insertValue: "#",
       keepOpenForSection: true,
     });

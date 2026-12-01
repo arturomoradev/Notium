@@ -3,12 +3,17 @@ mod dto;
 mod error;
 mod state;
 mod sync;
+#[cfg(windows)]
+mod win_shortcut;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // Opens http(s) links in the system browser; the webview ignores target="_blank".
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         // Official logging plugin: routes `log::` records to stdout, the app log
         // directory and - on Android - logcat (where `eprintln!` is invisible).
         .plugin(
@@ -21,6 +26,8 @@ pub fn run() {
                 sync::init_install_id(&dir);
             }
             app.manage(state::AppState::new());
+            #[cfg(windows)]
+            win_shortcut::ensure_start_menu_shortcut(app.config().identifier.clone());
             #[cfg(desktop)]
             {
                 if let Some(window) = app.get_webview_window("main") {

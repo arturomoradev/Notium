@@ -1,9 +1,7 @@
 import { call } from "./ipc/commands";
 import type { NoteSummaryDto } from "./ipc/types";
-
-export const DEMO_GUIDE_TITLE = "Guía Visual y Ejemplos de Notium";
-export const LOREM_1_TITLE = "Lorem Ipsum - Parte 1";
-export const LOREM_2_TITLE = "Lorem Ipsum - Parte 2";
+import { lang } from "./i18n";
+import { DEMO_EN } from "./demoNotes.en";
 
 const GUIDE_BODY = `# Guía Visual y Ejemplos de Notium
 
@@ -314,6 +312,19 @@ Ir a [[#Referencias Cruzadas]] · Volver a [[#Índice de Secciones]]
 - [[Guía Visual y Ejemplos de Notium#4. Callouts de Notium]]
 `;
 
+const DEMO_ES = {
+  guideTitle: "Guía Visual y Ejemplos de Notium",
+  guide: GUIDE_BODY,
+  lorem1Title: "Lorem Ipsum - Parte 1",
+  lorem1: LOREM_1_BODY,
+  lorem2Title: "Lorem Ipsum - Parte 2",
+  lorem2: LOREM_2_BODY,
+};
+
+// The demo notes are created in the app's language (their links point at each other by title).
+const demo = lang === "es" ? DEMO_ES : DEMO_EN;
+export const DEMO_GUIDE_TITLE = demo.guideTitle;
+
 async function upsertNoteByTitle(
   existing: NoteSummaryDto[],
   title: string,
@@ -349,8 +360,8 @@ export async function ensureDemoNotes(
   existing: NoteSummaryDto[],
   overwrite = false,
 ): Promise<string> {
-  await upsertNoteByTitle(existing, LOREM_2_TITLE, LOREM_2_BODY, overwrite);
-  await upsertNoteByTitle(existing, LOREM_1_TITLE, LOREM_1_BODY, overwrite);
-  const guideId = await upsertNoteByTitle(existing, DEMO_GUIDE_TITLE, GUIDE_BODY, overwrite);
+  await upsertNoteByTitle(existing, demo.lorem2Title, demo.lorem2, overwrite);
+  await upsertNoteByTitle(existing, demo.lorem1Title, demo.lorem1, overwrite);
+  const guideId = await upsertNoteByTitle(existing, demo.guideTitle, demo.guide, overwrite);
   return guideId;
 }

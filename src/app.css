@@ -758,6 +758,14 @@ body {
     animation: none;
   }
 }
+/* Turned off in Settings: cut with an ellipsis (inline, or the whole inline-block is clipped). */
+:root[data-marquee="off"] .marquee {
+  text-overflow: ellipsis;
+}
+:root[data-marquee="off"] .marquee > .marquee-inner {
+  display: inline;
+  animation: none;
+}
 
 .tree-tag {
   color: var(--accent);
@@ -1135,6 +1143,19 @@ body {
   font-size: 13px;
   border-bottom: 1px solid var(--border);
   z-index: 25;
+}
+
+/* Banners sit below the floating top buttons; .top-controls is absolute and would cover them. */
+.error-banner,
+.reload-banner {
+  position: relative;
+  margin: 8px 12px 0;
+  border-radius: 8px;
+  z-index: 31;
+}
+.top-controls + .error-banner,
+.top-controls + .reload-banner {
+  margin-top: 56px;
 }
 
 .error-banner-dismiss {

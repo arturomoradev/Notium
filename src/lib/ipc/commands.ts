@@ -43,7 +43,7 @@ export interface Commands {
   vault_get_settings: { args: void; result: SettingsDto };
   vault_update_settings: { args: { settings: SettingsDto }; result: void };
   vault_rebuild_index: { args: void; result: RebuildReportDto };
-  vault_pick_folder: { args: void; result: string | null };
+  vault_pick_folder: { args: { title?: string }; result: string | null };
   // Folders
   vault_create_folder: { args: { name: string }; result: string };
   vault_rename_folder: { args: { folder: string; newName: string }; result: string };

@@ -7,6 +7,7 @@
   import { settingsStore } from "../lib/stores/settings.svelte";
   import Icon from "./editors/Icon.svelte";
   import { marquee } from "../lib/marquee";
+  import { t } from "../lib/i18n";
 
   let listOpen = $state(false);
   let selectRoot = $state<HTMLDivElement>();
@@ -60,10 +61,8 @@
 
 <div class="setting">
   <div class="setting-label">
-    <strong>Temas guardados</strong>
-    <span class="setting-hint"
-      >Elegir uno lo aplica. Los temas incluidos no se pueden eliminar.</span
-    >
+    <strong>{t("colors.saved")}</strong>
+    <span class="setting-hint">{t("colors.saved.hint")}</span>
     {#if themeMessage}<span class="setting-hint">{themeMessage}</span>{/if}
   </div>
   <div class="ec-pick">
@@ -72,34 +71,34 @@
       <button
         type="button"
         class="ec-name ec-select-btn"
-        aria-label="Temas guardados"
+        aria-label={t("colors.saved")}
         aria-haspopup="listbox"
         aria-expanded={listOpen}
         onclick={() => (listOpen = !listOpen)}
       >
         <span class="ec-select-text" use:marquee
-          ><span class="marquee-inner">{active ?? "Personalizado"}</span></span
+          ><span class="marquee-inner">{active ?? t("colors.custom")}</span></span
         >
         <span aria-hidden="true">▾</span>
       </button>
       {#if listOpen}
-        <div class="ec-select-list" role="listbox" aria-label="Temas guardados">
-          {#each allThemes as t (t.name)}
+        <div class="ec-select-list" role="listbox" aria-label={t("colors.saved")}>
+          {#each allThemes as th (th.name)}
             <button
               type="button"
               role="option"
-              aria-selected={active === t.name}
+              aria-selected={active === th.name}
               class="ec-select-option"
-              class:selected={active === t.name}
+              class:selected={active === th.name}
               onclick={() => {
-                editorColorsStore.applySaved(t);
+                editorColorsStore.applySaved(th);
                 listOpen = false;
                 confirmDelete = null;
                 themeMessage = "";
               }}
             >
               <span class="ec-select-text" use:marquee
-                ><span class="marquee-inner">{t.name}{t.builtIn ? " (incluido)" : ""}</span></span
+                ><span class="marquee-inner">{th.name}{th.builtIn ? t("colors.builtIn") : ""}</span></span
               >
             </button>
           {/each}
@@ -110,8 +109,8 @@
       <button
         type="button"
         class="danger-btn"
-        aria-label={`Eliminar tema ${activeSaved.name}`}
-        title="Eliminar tema"
+        aria-label={t("colors.deleteThemeNamed", { name: activeSaved.name })}
+        title={t("colors.deleteTheme")}
         onclick={() => {
           const name = activeSaved!.name;
           if (confirmDelete !== name) {
@@ -120,10 +119,10 @@
           }
           editorColorsStore.deleteTheme(name);
           confirmDelete = null;
-          themeMessage = `Tema «${name}» eliminado.`;
+          themeMessage = t("colors.themeDeleted", { name });
         }}
       >
-        {#if confirmDelete === activeSaved.name}¿Eliminar?{:else}<Icon
+        {#if confirmDelete === activeSaved.name}{t("colors.confirmDelete")}{:else}<Icon
             name="trash"
             size={15}
           />{/if}
@@ -134,10 +133,8 @@
 
 <div class="setting">
   <div class="setting-label">
-    <strong>Guardar los colores actuales como tema</strong>
-    <span class="setting-hint">
-      Guarda los colores de ambos modos y el CSS cargado. Con un nombre que ya existe, lo actualiza.
-    </span>
+    <strong>{t("colors.saveAs")}</strong>
+    <span class="setting-hint">{t("colors.saveAs.hint")}</span>
   </div>
   <form
     class="ec-pick"
@@ -146,22 +143,21 @@
       saveTheme();
     }}
   >
-    <input class="ec-name" type="text" placeholder="Nombre del tema" bind:value={newName} />
-    <button type="submit" class="trash-btn" disabled={!newName.trim()}>Guardar</button>
+    <input class="ec-name" type="text" placeholder={t("colors.themeName")} bind:value={newName} />
+    <button type="submit" class="trash-btn" disabled={!newName.trim()}>{t("common.save")}</button>
   </form>
 </div>
 
-<div class="settings-section-label">Colores</div>
+<div class="settings-section-label">{t("colors.section")}</div>
 <div class="setting-hint ec-intro">
-  Colores del tema <strong>{theme === "dark" ? "oscuro" : "claro"}</strong>; cambia de tema en
-  General para ajustar el otro. Fondo, texto y acento cambian toda la app; lo que no toques usa el color del tema.
+  {theme === "dark" ? t("colors.intro.dark") : t("colors.intro.light")}
 </div>
 
 {#each EDITOR_COLOR_KEYS as { key, label } (key)}
   <div class="setting">
     <div class="setting-label">
       <strong>{label}</strong>
-      {#if !colors[key]}<span class="setting-hint">Predeterminado</span>{/if}
+      {#if !colors[key]}<span class="setting-hint">{t("colors.default")}</span>{/if}
     </div>
     <div class="ec-pick">
       <input
@@ -175,8 +171,8 @@
         type="button"
         class="ec-reset"
         disabled={!colors[key]}
-        title="Volver al color del tema"
-        aria-label={`Restablecer ${label}`}
+        title={t("colors.resetOne")}
+        aria-label={t("colors.resetNamed", { name: label })}
         onclick={() => editorColorsStore.set(theme, key, null)}>↺</button
       >
     </div>
@@ -185,15 +181,12 @@
 
 <div class="setting">
   <div class="setting-label">
-    <strong>Cargar estilos desde archivo</strong>
-    <span class="setting-hint">
-      <code>.css</code>: una hoja de estilos propia (p. ej.
-      <code>.cm-h1 {"{ font-size: 2em }"}</code>).
-      <code>.json</code>: colores como <code>{'{ "h1": "#e06c75", "bold": "#e5c07b" }'}</code>, o
-      <code>{'{ "dark": {…}, "light": {…} }'}</code> para los dos temas.
-    </span>
+    <strong>{t("colors.loadFile")}</strong>
+    <span class="setting-hint">{t("colors.loadFile.hint")}</span>
     {#if editorColorsStore.customCss}
-      <span class="setting-hint">CSS activo: {editorColorsStore.customCss.name}</span>
+      <span class="setting-hint"
+        >{t("colors.activeCss", { name: editorColorsStore.customCss.name })}</span
+      >
     {/if}
     {#if message}<span class="setting-hint">{message}</span>{/if}
   </div>
@@ -205,7 +198,8 @@
       hidden
       onchange={importFile}
     />
-    <button type="button" class="trash-btn" onclick={() => fileInput.click()}>Cargar archivo</button
+    <button type="button" class="trash-btn" onclick={() => fileInput.click()}
+      >{t("colors.loadButton")}</button
     >
     {#if editorColorsStore.customCss}
       <button
@@ -213,8 +207,8 @@
         class="trash-btn"
         onclick={() => {
           editorColorsStore.clearCustomCss();
-          message = "CSS personalizado quitado.";
-        }}>Quitar CSS</button
+          message = t("colors.cssRemoved");
+        }}>{t("colors.removeCss")}</button
       >
     {/if}
   </div>
@@ -222,8 +216,8 @@
 
 <div class="setting">
   <div class="setting-label">
-    <strong>Restablecer todo</strong>
-    <span class="setting-hint">Quita los colores de ambos temas y el CSS personalizado.</span>
+    <strong>{t("colors.resetAll")}</strong>
+    <span class="setting-hint">{t("colors.resetAll.hint")}</span>
   </div>
   <button
     type="button"
@@ -231,7 +225,7 @@
     onclick={() => {
       editorColorsStore.resetAll();
       message = "";
-    }}>Restablecer</button
+    }}>{t("colors.reset")}</button
   >
 </div>
 

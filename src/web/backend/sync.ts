@@ -2,6 +2,7 @@
 // Cloudflare Worker (`/sync/push`, `/sync/pull`, `/sync/blob`). Same protocol
 // as the devices (src-tauri/src/sync.rs), so web edits are ordinary ops.
 import { emit } from "@tauri-apps/api/event";
+import { t } from "../../lib/i18n/index.ts";
 import type { SyncStatusDto } from "../../lib/ipc/types.ts";
 import { saveCache } from "../cache.ts";
 import { contentHash } from "../core.ts";
@@ -55,7 +56,7 @@ export async function api(path: string, init: RequestInit = {}): Promise<Respons
     clearSession();
     location.reload();
   }
-  if (!res.ok) throw new Error(`Servidor: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(t("web.server", { status: res.status, body: await res.text() }));
   return res;
 }
 
@@ -121,9 +122,9 @@ async function runSync(): Promise<void> {
     await persist();
     status.state = rejected || tooBig ? "error" : "synced";
     status.last_error = tooBig
-      ? `${tooBig} cambios no se sincronizan: la nota supera 5 MB`
+      ? t("sync.tooBig", { n: tooBig })
       : rejected
-        ? `El servidor rechazó ${rejected} cambios; siguen pendientes`
+        ? t("sync.rejected", { n: rejected })
         : null;
     status.last_synced_at = Math.floor(Date.now() / 1000);
     if (changed.length) void emit("vault-changed", []);
@@ -187,7 +188,7 @@ async function fetchContents(ops: WireOp[]): Promise<WireOp[]> {
       headers: { Authorization: `Bearer ${vault.session.token}` },
     });
     if (res.status === 404) continue;
-    if (!res.ok) throw new Error(`Servidor: ${res.status} ${await res.text()}`);
+    if (!res.ok) throw new Error(t("web.server", { status: res.status, body: await res.text() }));
     const data = new Uint8Array(await res.arrayBuffer());
     if (contentHash(data) !== op.content_ref) continue;
     const { content_ref: _, ...rest } = op;

@@ -1,6 +1,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import { t } from "../../../lib/i18n";
 import { calloutCollapsedState } from "./caches";
 import { codeLanguageLabel, renderHighlightedCode } from "./codeHighlight";
 import { addEditButton, addViewerActions, openBlockSource } from "./blockViewer";
@@ -279,20 +280,20 @@ export class MathWidget extends WidgetType {
 }
 
 export const CALLOUT_META: Record<string, { icon: string; label: string; kind: string }> = {
-  note: { icon: "📝", label: "Nota", kind: "note" },
-  info: { icon: "ℹ️", label: "Info", kind: "info" },
-  tip: { icon: "💡", label: "Consejo", kind: "tip" },
-  hint: { icon: "💡", label: "Sugerencia", kind: "tip" },
-  important: { icon: "📌", label: "Importante", kind: "important" },
-  success: { icon: "✅", label: "Correcto", kind: "success" },
-  check: { icon: "✅", label: "Verificado", kind: "success" },
-  warning: { icon: "⚠️", label: "Advertencia", kind: "warning" },
-  caution: { icon: "⚠️", label: "Precaución", kind: "warning" },
-  danger: { icon: "🚨", label: "Peligro", kind: "danger" },
-  error: { icon: "❌", label: "Error", kind: "danger" },
-  bug: { icon: "🐛", label: "Bug", kind: "danger" },
-  question: { icon: "❓", label: "Pregunta", kind: "info" },
-  quote: { icon: "💬", label: "Cita", kind: "quote" },
+  note: { icon: "📝", label: t("callout.note"), kind: "note" },
+  info: { icon: "ℹ️", label: t("callout.info"), kind: "info" },
+  tip: { icon: "💡", label: t("callout.tip"), kind: "tip" },
+  hint: { icon: "💡", label: t("callout.hint"), kind: "tip" },
+  important: { icon: "📌", label: t("callout.important"), kind: "important" },
+  success: { icon: "✅", label: t("callout.success"), kind: "success" },
+  check: { icon: "✅", label: t("callout.check"), kind: "success" },
+  warning: { icon: "⚠️", label: t("callout.warning"), kind: "warning" },
+  caution: { icon: "⚠️", label: t("callout.caution"), kind: "warning" },
+  danger: { icon: "🚨", label: t("callout.danger"), kind: "danger" },
+  error: { icon: "❌", label: t("callout.error"), kind: "danger" },
+  bug: { icon: "🐛", label: t("callout.bug"), kind: "danger" },
+  question: { icon: "❓", label: t("callout.question"), kind: "info" },
+  quote: { icon: "💬", label: t("callout.quote"), kind: "quote" },
 };
 
 export class CalloutWidget extends WidgetType {
@@ -341,7 +342,7 @@ export class CalloutWidget extends WidgetType {
       foldChevron = document.createElement("span");
       foldChevron.className = "cm-callout-fold";
       foldChevron.textContent = collapsed ? "▸" : "▾";
-      foldChevron.title = collapsed ? "Desplegar callout" : "Plegar callout";
+      foldChevron.title = collapsed ? t("callout.expand") : t("callout.collapse");
       head.appendChild(foldChevron);
     }
 
@@ -349,7 +350,7 @@ export class CalloutWidget extends WidgetType {
     editBtn.type = "button";
     editBtn.className = "cm-callout-edit";
     editBtn.textContent = "✎";
-    editBtn.title = "Editar código del callout";
+    editBtn.title = t("callout.edit");
     editBtn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -378,7 +379,7 @@ export class CalloutWidget extends WidgetType {
         wrap.classList.toggle("is-collapsed", collapsed);
         if (foldChevron) {
           foldChevron.textContent = collapsed ? "▸" : "▾";
-          foldChevron.title = collapsed ? "Desplegar callout" : "Plegar callout";
+          foldChevron.title = collapsed ? t("callout.expand") : t("callout.collapse");
         }
         if (body) {
           body.style.display = collapsed ? "none" : "";
@@ -467,7 +468,7 @@ export class MermaidDiagramWidget extends WidgetType {
 
     const badge = document.createElement("div");
     badge.className = "cm-block-badge";
-    badge.textContent = "Diagrama Mermaid";
+    badge.textContent = t("block.mermaid");
     container.appendChild(badge);
 
     const showDiagram = (svg: string) => {

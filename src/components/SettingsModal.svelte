@@ -10,6 +10,19 @@
   import ToolbarConfig from "./editors/ToolbarConfig.svelte";
   import EditorColorsSettings from "./EditorColorsSettings.svelte";
   import type { ImageQuality, SettingsDto, SyncStatusDto } from "../lib/ipc/types";
+  import { formatError } from "../lib/vault/tree";
+  import { lang, languageSetting, setLanguage, t, type LanguageSetting } from "../lib/i18n";
+  import { snippets } from "../lib/i18n/snippets";
+  import {
+    checkForUpdate,
+    setUpdateFrequency,
+    updateCheckSupported,
+    updateFrequency,
+    type UpdateFrequency,
+    type UpdateInfo,
+  } from "../lib/updateCheck";
+  import { openExternal } from "../lib/openExternal";
+  import { marqueeEnabled, setMarqueeEnabled } from "../lib/marquee";
 
   type SettingsPage = "general" | "colors" | "toolbar" | "sync" | "attachments" | "trash" | "snippets";
   type SettingsTab = "home" | SettingsPage;
@@ -42,44 +55,44 @@
     {
       id: "general",
       icon: "settings",
-      label: "General",
-      description: "Editor, apariencia y mantenimiento del Vault",
+      label: t("settings.page.general"),
+      description: t("settings.page.general.desc"),
     },
     {
       id: "colors",
       icon: "palette",
-      label: "Colores del editor",
-      description: "Colores de títulos, negrita, cursiva, fondo y CSS propio",
+      label: t("settings.page.colors"),
+      description: t("settings.page.colors.desc"),
     },
     {
       id: "toolbar",
       icon: "wrench",
-      label: "Barra de herramientas",
-      description: "Elegir y ordenar los comandos de la barra del editor",
+      label: t("settings.page.toolbar"),
+      description: t("settings.page.toolbar.desc"),
     },
     {
       id: "sync",
       icon: "cloud",
-      label: "Cloud Sync",
-      description: "Servidor, sincronización y estado del dispositivo",
+      label: t("settings.page.sync"),
+      description: t("settings.page.sync.desc"),
     },
     {
       id: "attachments",
       icon: "attachment",
-      label: "Adjuntos",
-      description: "Imágenes, documentos y archivos huérfanos",
+      label: t("settings.page.attachments"),
+      description: t("settings.page.attachments.desc"),
     },
     {
       id: "trash",
       icon: "trash",
-      label: "Papelera",
-      description: "Restaurar notas o eliminarlas permanentemente",
+      label: t("settings.page.trash"),
+      description: t("settings.page.trash.desc"),
     },
     {
       id: "snippets",
       icon: "book",
-      label: "Snippets y Guía",
-      description: "Markdown, callouts y atajos de teclado",
+      label: t("settings.page.snippets"),
+      description: t("settings.page.snippets.desc"),
     },
   ];
 
@@ -92,14 +105,14 @@
   let settingsQuery = $state("");
   const filteredSettingsOptions = $derived(
     settingsOptions.filter((option) => {
-      const query = settingsQuery.trim().toLocaleLowerCase("es");
+      const query = settingsQuery.trim().toLocaleLowerCase(lang);
       return (
-        !query || `${option.label} ${option.description}`.toLocaleLowerCase("es").includes(query)
+        !query || `${option.label} ${option.description}`.toLocaleLowerCase(lang).includes(query)
       );
     }),
   );
   const activeTitle = $derived(
-    settingsOptions.find((option) => option.id === activeTab)?.label ?? "Ajustes",
+    settingsOptions.find((option) => option.id === activeTab)?.label ?? t("settings.title"),
   );
   let snippetSection = $state<SnippetSection>("callouts");
   let copiedKey = $state("");
@@ -166,9 +179,9 @@
       });
       syncStatus = updated;
       syncVaultId = updated.vault_id || "default";
-      syncActionMsg = "✓ Configuración de sincronización guardada.";
+      syncActionMsg = t("sync.saved");
     } catch (e) {
-      syncActionMsg = `Error al guardar configuración: ${String(e)}`;
+      syncActionMsg = t("sync.saveError", { msg: formatError(e) });
     } finally {
       savingSync = false;
     }
@@ -181,12 +194,12 @@
       const res = await call("sync_now");
       syncStatus = res;
       if (res.state === "error") {
-        syncActionMsg = `Error: ${res.last_error || "Fallo al sincronizar"}`;
+        syncActionMsg = t("common.error", { msg: res.last_error ? formatError(res.last_error) : t("sync.failed") });
       } else {
-        syncActionMsg = `✓ Sincronización completada con éxito.`;
+        syncActionMsg = t("sync.done");
       }
     } catch (e) {
-      syncActionMsg = `Error de sincronización: ${String(e)}`;
+      syncActionMsg = t("sync.errorMsg", { msg: formatError(e) });
     } finally {
       isSyncingNow = false;
     }
@@ -200,7 +213,7 @@
         syncStatus = await call("pause_sync");
       }
     } catch (e) {
-      syncActionMsg = `Error: ${String(e)}`;
+      syncActionMsg = t("common.error", { msg: formatError(e) });
     }
   }
 
@@ -209,9 +222,13 @@
     rebuildStatus = "";
     try {
       const res = await call("vault_rebuild_index");
-      rebuildStatus = `✓ Índice reconstruido: ${res.scanned} notas analizadas (${res.updated} actualizadas, ${res.adopted} nuevas).`;
+      rebuildStatus = t("settings.rebuild.done", {
+        scanned: res.scanned,
+        updated: res.updated,
+        adopted: res.adopted,
+      });
     } catch (e) {
-      rebuildStatus = `Error al reconstruir índice: ${String(e)}`;
+      rebuildStatus = t("settings.rebuild.error", { msg: formatError(e) });
     } finally {
       rebuildingIndex = false;
     }
@@ -226,144 +243,30 @@
   let fontSize = $state<number>(untrack(() => settings.font_size ?? 15));
   let imageQuality = $state<ImageQuality>(untrack(() => settings.image_quality ?? "1080p"));
   const imageQualities: ImageQuality[] = ["720p", "1080p", "1440p"];
-
-  const shortcutsList = [
-    { keys: "Ctrl + K / Cmd + K", desc: "Abrir paleta rápida para buscar y cambiar de nota" },
-    { keys: "[[", desc: "Abrir autocompletado para enlazar otra nota" },
-    { keys: "[[#", desc: "Autocompletar enlace a una sección (# Encabezado) de la nota actual" },
-    { keys: "[[Nota#", desc: "Autocompletar enlace a una sección específica de otra nota" },
-    { keys: "![[Nota]]", desc: "Incrustar vista previa en vivo de otra nota o imagen adjunta" },
-    { keys: "#etiqueta", desc: "Autocompletar e indexar una etiqueta en la nota" },
-    {
-      keys: "Tab / Shift + Tab",
-      desc: "Indentar / desindentar listas o salir de un enlace [texto](url)",
-    },
-    { keys: "Ctrl + Z / Ctrl + Y", desc: "Deshacer / Rehacer cambios en el editor" },
-    { keys: "Esc", desc: "Cerrar menús de autocompletado o ventanas modales" },
-    { keys: "Deslizar → (Móvil)", desc: "Abrir panel izquierdo de Archivos, Búsqueda y Tags" },
-    { keys: "Deslizar ← (Móvil)", desc: "Abrir panel derecho de Backlinks y Conflictos" },
+  const language: LanguageSetting = languageSetting();
+  const languages: Array<{ id: LanguageSetting; label: string }> = [
+    { id: "system", label: t("settings.language.system") },
+    { id: "es", label: "Español" },
+    { id: "en", label: "English" },
   ];
 
-  const calloutsList = [
-    {
-      title: "Nota ([!note])",
-      desc: "Apuntes generales o contexto adicional.",
-      code: "> [!note] Título de la nota\n> Contenido del callout.",
-    },
-    {
-      title: "Información ([!info])",
-      desc: "Datos objetivos, referencias o estado.",
-      code: "> [!info] Información\n> Detalle informativo importante.",
-    },
-    {
-      title: "Consejo / Sugerencia ([!tip] / [!hint])",
-      desc: "Trucos, recomendaciones o buenas prácticas.",
-      code: "> [!tip] Consejo útil\n> Usa [[#Sección]] para saltar a un encabezado.",
-    },
-    {
-      title: "Importante ([!important])",
-      desc: "Puntos clave o requisitos esenciales.",
-      code: "> [!important] Punto clave\n> No olvides revisar esta sección.",
-    },
-    {
-      title: "Éxito / Verificado ([!success] / [!check])",
-      desc: "Confirmación de pasos completados.",
-      code: "> [!success] Completado\n> La validación pasó sin errores.",
-    },
-    {
-      title: "Advertencia ([!warning] / [!caution])",
-      desc: "Precauciones o avisos importantes.",
-      code: "> [!warning] Atención\n> Verifica los datos antes de continuar.",
-    },
-    {
-      title: "Peligro / Error ([!danger] / [!error] / [!bug])",
-      desc: "Acciones irreversibles o errores críticos.",
-      code: "> [!danger] Acción irreversible\n> Esta operación no se puede deshacer.",
-    },
-    {
-      title: "Pregunta / FAQ ([!question] / [!faq])",
-      desc: "Dudas frecuentes o preguntas de investigación.",
-      code: "> [!question] ¿Cómo enlazo una sección?\n> Escribe [[#Nombre del encabezado]].",
-    },
-    {
-      title: "Ejemplo ([!example])",
-      desc: "Casos prácticos o muestras de uso.",
-      code: "> [!example] Caso práctico\n> Ejemplo aplicado paso a paso.",
-    },
-    {
-      title: "Cita ([!quote])",
-      desc: "Citas textuales o referencias bibliográficas.",
-      code: "> [!quote] Cita destacada\n> «El conocimiento conectado multiplica su valor.»",
-    },
-    {
-      title: "Callout Plegable ([!note]-)",
-      desc: "Añade '-' tras el corchete para poder contraer/expandir el bloque.",
-      code: "> [!note]- Pulsa para desplegar\n> Contenido oculto inicialmente.",
-    },
-    {
-      title: "Enlaces a Notas y Secciones (Wikilinks)",
-      desc: "Conecta notas completas, secciones internas o secciones de otras notas.",
-      code: "[[Nombre de Nota]]\n[[Nombre de Nota|Texto personalizado]]\n[[#Encabezado en esta nota]]\n[[Otra Nota#Encabezado en otra nota]]",
-    },
-    {
-      title: "Incrustación / Transclusión (![[...]])",
-      desc: "Muestra el contenido de otra nota (o sección) dentro de la nota actual.",
-      code: "![[Otra Nota]]\n![[Otra Nota#Sección Específica]]",
-    },
-    {
-      title: "Matemáticas LaTeX ($...$ y $$...$$)",
-      desc: "Fórmulas matemáticas en línea o en bloque.",
-      code: "Inline: $E = mc^2$ y $\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$\n\n$$\n\\sum_{i=1}^{n} i^2 = \\frac{n(n+1)(2n+1)}{6}\n$$",
-    },
-    {
-      title: "Diagramas Mermaid (Flowchart y Secuencia)",
-      desc: "Genera diagramas vectoriales SVG directamente desde código.",
-      code: '```mermaid\nflowchart LR\n  A["Idea"] --> B["Nota en Notium"]\n  B --> C["Conocimiento Conectado"]\n```',
-    },
-  ];
-
-  const markdownList = [
-    {
-      title: "Encabezados (H1 – H6)",
-      desc: "Estructuran el documento y crean secciones enlazables mediante [[#Título]].",
-      code: "# Encabezado 1\n## Encabezado 2\n### Encabezado 3\n#### Encabezado 4",
-    },
-    {
-      title: "Énfasis y Estilos en Línea",
-      desc: "Negrita, cursiva, tachado, resaltado y código inline.",
-      code: "**Texto en negrita**\n*Texto en cursiva*\n~~Texto tachado~~\n==Texto resaltado==\n`código en línea`",
-    },
-    {
-      title: "Listas de Viñetas y Numeradas",
-      desc: "Usa '-', '*' o números seguidos de punto. Usa Tab para anidar.",
-      code: "- Elemento uno\n  - Subelemento\n1. Primer paso\n2. Segundo paso",
-    },
-    {
-      title: "Listas de Tareas (Checklists)",
-      desc: "Casillas interactivas que puedes marcar con un clic.",
-      code: "- [ ] Tarea pendiente\n- [x] Tarea completada",
-    },
-    {
-      title: "Tablas Markdown",
-      desc: "Se transforman automáticamente en tablas estilizadas.",
-      code: "| Columna A | Columna B | Columna C |\n| --- | --- | --- |\n| Dato 1 | Dato 2 | Dato 3 |",
-    },
-    {
-      title: "Bloques de Código",
-      desc: "Triple comilla invertida seguida del nombre del lenguaje.",
-      code: '```typescript\nconst app = "Notium";\nconsole.log(app);\n```',
-    },
-    {
-      title: "Citas, Enlaces Externos y Separadores",
-      desc: "Citas con '>', enlaces web y líneas horizontales con '---'.",
-      code: "> Cita en bloque\n\n[Sitio web](https://example.com)\n\n---",
-    },
-    {
-      title: "Etiquetas (#tags)",
-      desc: "Escribe # seguido de una palabra (fuera de corchetes) para etiquetar la nota.",
-      code: "#proyecto #universidad/calculo #importante",
-    },
-  ];
+  let marqueeOn = $state(marqueeEnabled());
+  let updateFreq = $state<UpdateFrequency>(updateFrequency());
+  const updateFreqs: UpdateFrequency[] = ["daily", "weekly", "monthly", "manual"];
+  let updateStatus = $state("");
+  let updateFound = $state<UpdateInfo | null>(null);
+  async function checkUpdatesNow(): Promise<void> {
+    updateStatus = t("settings.updates.checking");
+    updateFound = null;
+    try {
+      updateFound = await checkForUpdate();
+      updateStatus = updateFound
+        ? t("app.updateAvailable", { version: updateFound.version })
+        : t("settings.updates.upToDate");
+    } catch (e) {
+      updateStatus = t("settings.updates.failed", { msg: formatError(e) });
+    }
+  }
 
   function copySnippet(code: string, key: string): void {
     void navigator.clipboard?.writeText(code);
@@ -473,13 +376,13 @@
           <button
             class="icon-btn settings-back"
             onclick={showSettingsHome}
-            aria-label="Volver a Ajustes"
+            aria-label={t("settings.back")}
           >
             <Icon name="chevron-right" size={18} />
           </button>
         {/if}
         <h2>{activeTitle}</h2>
-        <button class="icon-btn settings-close" onclick={onClose} aria-label="Cerrar">✕</button>
+        <button class="icon-btn settings-close" onclick={onClose} aria-label={t("common.close")}>✕</button>
       </div>
     </div>
 
@@ -495,14 +398,14 @@
             <Icon name="search" size={18} />
             <input
               type="search"
-              placeholder="Buscar ajustes…"
-              aria-label="Buscar ajustes"
+              placeholder={t("settings.search")}
+              aria-label={t("settings.searchLabel")}
               autocomplete="off"
               bind:value={settingsQuery}
             />
           </label>
 
-          <div class="settings-section-label">Opciones</div>
+          <div class="settings-section-label">{t("settings.options")}</div>
           <div class="settings-option-list">
             {#each filteredSettingsOptions as option (option.id)}
               <button
@@ -519,17 +422,86 @@
               </button>
             {/each}
             {#if filteredSettingsOptions.length === 0}
-              <div class="settings-no-results">No hay ajustes que coincidan con la búsqueda.</div>
+              <div class="settings-no-results">{t("settings.noResults")}</div>
             {/if}
           </div>
         </div>
       {:else if activeTab === "general"}
         <div class="setting">
           <div class="setting-label">
-            <strong>Modo código puro en Markdown (Source Mode)</strong>
-            <span class="setting-hint"
-              >El modo editable muestra el Markdown sin procesar en lugar de la Vista en vivo.</span
-            >
+            <strong>{t("settings.language")}</strong>
+            <span class="setting-hint">{t("settings.language.hint")}</span>
+          </div>
+          <div class="seg">
+            {#each languages as l (l.id)}
+              <button
+                type="button"
+                class:active={language === l.id}
+                onclick={() => setLanguage(l.id)}>{l.label}</button
+              >
+            {/each}
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-label">
+            <strong>{t("settings.marquee")}</strong>
+            <span class="setting-hint">{t("settings.marquee.hint")}</span>
+          </div>
+          <button
+            type="button"
+            class="switch"
+            class:on={marqueeOn}
+            role="switch"
+            aria-checked={marqueeOn}
+            aria-label={t("settings.marquee")}
+            onclick={() => ((marqueeOn = !marqueeOn), setMarqueeEnabled(marqueeOn))}
+          >
+            <span class="knob"></span>
+          </button>
+        </div>
+
+        {#if updateCheckSupported}
+          <div class="setting">
+            <div class="setting-label">
+              <strong>{t("settings.updates")}</strong>
+              <span class="setting-hint">{t("settings.updates.hint")}</span>
+              <button
+                type="button"
+                class="trash-btn restore"
+                style="align-self: flex-start"
+                onclick={() => void checkUpdatesNow()}>{t("settings.updates.checkNow")}</button
+              >
+              {#if updateStatus}
+                <span class="setting-hint" role="status">
+                  {updateStatus}
+                  {#if updateFound}
+                    <a
+                      href={updateFound.url}
+                      onclick={(e) => (e.preventDefault(), openExternal(updateFound!.url))}
+                      >{t("app.updateDownload")}</a
+                    >
+                  {/if}
+                </span>
+              {/if}
+            </div>
+            <div class="seg">
+              {#each updateFreqs as f (f)}
+                <button
+                  type="button"
+                  class:active={updateFreq === f}
+                  onclick={() => ((updateFreq = f), setUpdateFrequency(f))}
+                  >{t(`settings.updates.${f}`)}</button
+                >
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        <div class="setting">
+          <div class="setting-label">
+            <strong>{t("settings.sourceMode")}</strong>
+            <span class="setting-hint">{t("settings.sourceMode.hint")}</span>
           </div>
           <button
             type="button"
@@ -537,7 +509,7 @@
             class:on={sourceMode}
             role="switch"
             aria-checked={sourceMode}
-            aria-label="Modo código puro en Markdown"
+            aria-label={t("settings.sourceMode.label")}
             onclick={() => (sourceMode = !sourceMode)}
           >
             <span class="knob"></span>
@@ -546,11 +518,8 @@
 
         <div class="setting">
           <div class="setting-label">
-            <strong>Tema visual</strong>
-            <span class="setting-hint"
-              >Modo oscuro, claro o el mismo que el dispositivo (ajusta también el color del
-              cursor).</span
-            >
+            <strong>{t("settings.theme")}</strong>
+            <span class="setting-hint">{t("settings.theme.hint")}</span>
           </div>
           <div class="seg">
             <button
@@ -558,28 +527,25 @@
               class:active={theme === "system"}
               onclick={() => (theme = "system")}
             >
-              Sistema
+              {t("settings.theme.system")}
             </button>
             <button type="button" class:active={theme === "dark"} onclick={() => (theme = "dark")}>
-              Oscuro
+              {t("settings.theme.dark")}
             </button>
             <button
               type="button"
               class:active={theme === "light"}
               onclick={() => (theme = "light")}
             >
-              Claro
+              {t("settings.theme.light")}
             </button>
           </div>
         </div>
 
         <div class="setting">
           <div class="setting-label">
-            <strong>Compresión de imágenes</strong>
-            <span class="setting-hint"
-              >Las imágenes nuevas (cámara, galería o archivos) se reducen a esta resolución al
-              adjuntarlas.</span
-            >
+            <strong>{t("settings.images")}</strong>
+            <span class="setting-hint">{t("settings.images.hint")}</span>
           </div>
           <div class="seg">
             {#each imageQualities as q (q)}
@@ -596,8 +562,8 @@
 
         <div class="setting">
           <div class="setting-label">
-            <strong>Tamaño de fuente</strong>
-            <span class="setting-hint">Tamaño del texto de las notas en píxeles (10–32).</span>
+            <strong>{t("settings.fontSize")}</strong>
+            <span class="setting-hint">{t("settings.fontSize.hint")}</span>
           </div>
           <input
             type="number"
@@ -613,11 +579,8 @@
 
         <div class="setting">
           <div class="setting-label">
-            <strong>Mantenimiento del Vault</strong>
-            <span class="setting-hint">
-              Reescanea todos los archivos Markdown en disco y reconstruye el índice SQLite, los
-              enlaces ([[wikilinks]]), etiquetas (#tags) y la base de datos de búsqueda FTS5.
-            </span>
+            <strong>{t("settings.maintenance")}</strong>
+            <span class="setting-hint">{t("settings.maintenance.hint")}</span>
           </div>
           <button
             type="button"
@@ -625,11 +588,7 @@
             disabled={rebuildingIndex}
             onclick={() => void rebuildIndex()}
           >
-            {#if rebuildingIndex}
-              Reconstruyendo…
-            {:else}
-              Reconstruir índice
-            {/if}
+            {rebuildingIndex ? t("settings.rebuilding") : t("settings.rebuild")}
           </button>
         </div>
         {#if rebuildStatus}
@@ -644,12 +603,8 @@
         {#if onCreateDemoNotes}
           <div class="setting">
             <div class="setting-label">
-              <strong>Notas de ejemplo y demostración</strong>
-              <span class="setting-hint">
-                Genera o restaura la nota «Guía Visual y Ejemplos de Notium» y las notas de prueba
-                «Lorem Ipsum - Parte 1 y 2» con todas las marcaciones, callouts y secciones
-                vinculadas.
-              </span>
+              <strong>{t("settings.demo")}</strong>
+              <span class="setting-hint">{t("settings.demo.hint")}</span>
             </div>
             <button
               type="button"
@@ -659,7 +614,7 @@
                 onClose();
               }}
             >
-              Abrir / Restaurar notas de ejemplo
+              {t("settings.demo.button")}
             </button>
           </div>
         {/if}
@@ -687,24 +642,25 @@
                 <div>
                   <strong>
                     {#if syncStatus?.state === "synced"}
-                      Sincronizado
+                      {t("sync.state.synced")}
                     {:else if syncStatus?.state === "syncing" || isSyncingNow}
-                      Sincronizando…
+                      {t("sync.state.syncing")}
                     {:else if syncStatus?.state === "paused"}
-                      Sincronización pausada
+                      {t("sync.state.paused")}
                     {:else if syncStatus?.state === "error"}
-                      Error de sincronización
+                      {t("sync.state.error")}
                     {:else}
-                      Sincronización desactivada
+                      {t("sync.state.off")}
                     {/if}
                   </strong>
                   <div class="setting-hint">
                     {#if syncStatus?.last_synced_at}
-                      Última sincronización: {new Date(
-                        syncStatus.last_synced_at * 1000,
-                      ).toLocaleTimeString()} · {syncStatus.pending_ops} cambios pendientes
+                      {t("sync.lastSync", {
+                        time: new Date(syncStatus.last_synced_at * 1000).toLocaleTimeString(lang),
+                        pending: syncStatus.pending_ops,
+                      })}
                     {:else}
-                      {syncStatus?.pending_ops || 0} cambios locales pendientes en el journal HLC
+                      {t("sync.pendingLocal", { pending: syncStatus?.pending_ops || 0 })}
                     {/if}
                   </div>
                 </div>
@@ -718,11 +674,11 @@
                   onclick={() => void triggerSyncNow()}
                 >
                   <Icon name="sync" size={14} />
-                  {isSyncingNow ? "Sincronizando…" : "Sincronizar ahora"}
+                  {isSyncingNow ? t("sync.state.syncing") : t("sync.now")}
                 </button>
                 {#if syncEnabled}
                   <button type="button" class="trash-btn" onclick={() => void togglePauseSync()}>
-                    {syncStatus?.state === "paused" ? "Reanudar" : "Pausar"}
+                    {syncStatus?.state === "paused" ? t("sync.resume") : t("sync.pause")}
                   </button>
                 {/if}
               </div>
@@ -731,7 +687,7 @@
             {#if syncStatus?.last_error}
               <div class="sync-error-banner">
                 <Icon name="alert" size={16} />
-                <span>{syncStatus.last_error}</span>
+                <span>{formatError(syncStatus.last_error)}</span>
               </div>
             {/if}
           </div>
@@ -739,11 +695,8 @@
           <!-- Settings Form -->
           <div class="setting">
             <div class="setting-label">
-              <strong>Activar Sincronización en la Nube</strong>
-              <span class="setting-hint">
-                Conecta este Vault al servidor Notium Cloud Sync para sincronizar notas, revisiones
-                y adjuntos en tiempo real.
-              </span>
+              <strong>{t("sync.enable")}</strong>
+              <span class="setting-hint">{t("sync.enable.hint")}</span>
             </div>
             <button
               type="button"
@@ -751,7 +704,7 @@
               class:on={syncEnabled}
               role="switch"
               aria-checked={syncEnabled}
-              aria-label="Activar sincronización"
+              aria-label={t("sync.enable.label")}
               onclick={() => (syncEnabled = !syncEnabled)}
             >
               <span class="knob"></span>
@@ -760,43 +713,36 @@
 
           <div class="sync-form-group">
             <label class="sync-field-label" for="sync-server-url">
-              <strong>URL del Servidor de Sincronización</strong>
-              <span class="setting-hint"
-                >Dirección de tu servidor (ej. https://sync.notium.app o http://192.168.1.100:8000).</span
-              >
+              <strong>{t("sync.serverUrl")}</strong>
+              <span class="setting-hint">{t("sync.serverUrl.hint")}</span>
             </label>
             <input
               id="sync-server-url"
               type="url"
               class="sync-input"
-              placeholder="https://sync.ejemplo.com"
+              placeholder={t("sync.serverUrl.placeholder")}
               bind:value={serverUrl}
             />
           </div>
 
           <div class="sync-form-group">
             <label class="sync-field-label" for="sync-auth-token">
-              <strong>Token de Autenticación / API Key (opcional)</strong>
-              <span class="setting-hint"
-                >Token enviado en la cabecera Authorization: Bearer para proteger el acceso.</span
-              >
+              <strong>{t("sync.token")}</strong>
+              <span class="setting-hint">{t("sync.token.hint")}</span>
             </label>
             <input
               id="sync-auth-token"
               type="password"
               class="sync-input"
-              placeholder="Token secreto o clave de acceso"
+              placeholder={t("sync.token.placeholder")}
               bind:value={authToken}
             />
           </div>
 
           <div class="sync-form-group">
             <label class="sync-field-label" for="sync-vault-id">
-              <strong>ID del Vault (partición en D1)</strong>
-              <span class="setting-hint"
-                >Identificador [a-z0-9_-] en Cloudflare D1 para aislar este Vault de otros (por
-                defecto: default).</span
-              >
+              <strong>{t("sync.vaultId")}</strong>
+              <span class="setting-hint">{t("sync.vaultId.hint")}</span>
             </label>
             <input
               id="sync-vault-id"
@@ -809,10 +755,8 @@
 
           <div class="sync-form-group">
             <label class="sync-field-label" for="sync-device-id">
-              <strong>ID de este Dispositivo</strong>
-              <span class="setting-hint"
-                >Identificador único en el journal HLC para resolución determinista de conflictos.</span
-              >
+              <strong>{t("sync.deviceId")}</strong>
+              <span class="setting-hint">{t("sync.deviceId.hint")}</span>
             </label>
             <div class="sync-input-row">
               <input
@@ -827,10 +771,8 @@
 
           <div class="setting">
             <div class="setting-label">
-              <strong>Sincronización periódica automática</strong>
-              <span class="setting-hint"
-                >Comprueba y envía cambios en segundo plano adaptativo y al volver a la app.</span
-              >
+              <strong>{t("sync.auto")}</strong>
+              <span class="setting-hint">{t("sync.auto.hint")}</span>
             </div>
             <button
               type="button"
@@ -838,7 +780,7 @@
               class:on={autoSync}
               role="switch"
               aria-checked={autoSync}
-              aria-label="Sincronización automática"
+              aria-label={t("sync.auto.label")}
               onclick={() => (autoSync = !autoSync)}
             >
               <span class="knob"></span>
@@ -858,7 +800,7 @@
               disabled={savingSync}
               onclick={() => void saveSync()}
             >
-              {savingSync ? "Guardando…" : "Guardar configuración"}
+              {savingSync ? t("common.saving") : t("sync.saveConfig")}
             </button>
           </div>
         </div>
@@ -877,27 +819,27 @@
             class:active={snippetSection === "callouts"}
             onclick={() => (snippetSection = "callouts")}
           >
-            Callouts y Anotaciones
+            {t("snippets.callouts")}
           </button>
           <button
             type="button"
             class:active={snippetSection === "markdown"}
             onclick={() => (snippetSection = "markdown")}
           >
-            Marcaciones Markdown
+            {t("snippets.markdown")}
           </button>
           <button
             type="button"
             class:active={snippetSection === "shortcuts"}
             onclick={() => (snippetSection = "shortcuts")}
           >
-            Atajos de Teclado
+            {t("snippets.shortcuts")}
           </button>
         </div>
 
         {#if snippetSection === "shortcuts"}
           <div class="snippets-list">
-            {#each shortcutsList as item (item.keys)}
+            {#each snippets.shortcuts as item (item.keys)}
               <div class="shortcut-row">
                 <kbd class="shortcut-kbd">{item.keys}</kbd>
                 <span class="shortcut-desc">{item.desc}</span>
@@ -906,7 +848,7 @@
           </div>
         {:else if snippetSection === "callouts"}
           <div class="snippets-list">
-            {#each calloutsList as item (item.title)}
+            {#each snippets.callouts as item (item.title)}
               <div class="snippet-card">
                 <div class="snippet-card-head">
                   <div>
@@ -918,7 +860,7 @@
                     class="trash-btn"
                     onclick={() => copySnippet(item.code, item.title)}
                   >
-                    {copiedKey === item.title ? "✓ Copiado" : "Copiar"}
+                    {copiedKey === item.title ? t("common.copied") : t("common.copy")}
                   </button>
                 </div>
                 <pre class="snippet-pre">{item.code}</pre>
@@ -927,7 +869,7 @@
           </div>
         {:else}
           <div class="snippets-list">
-            {#each markdownList as item (item.title)}
+            {#each snippets.markdown as item (item.title)}
               <div class="snippet-card">
                 <div class="snippet-card-head">
                   <div>
@@ -939,7 +881,7 @@
                     class="trash-btn"
                     onclick={() => copySnippet(item.code, item.title)}
                   >
-                    {copiedKey === item.title ? "✓ Copiado" : "Copiar"}
+                    {copiedKey === item.title ? t("common.copied") : t("common.copy")}
                   </button>
                 </div>
                 <pre class="snippet-pre">{item.code}</pre>
@@ -953,9 +895,9 @@
     {#if activeTab === "general" || activeTab === "sync" || activeTab === "snippets"}
       <div class="modal-footer">
         {#if activeTab === "general"}
-          <button class="primary" onclick={save}>Guardar</button>
+          <button class="primary" onclick={save}>{t("common.save")}</button>
         {:else}
-          <button class="primary" onclick={onClose}>Cerrar</button>
+          <button class="primary" onclick={onClose}>{t("common.close")}</button>
         {/if}
       </div>
     {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { call } from "../../lib/ipc/commands";
   import { marquee } from "../../lib/marquee";
+  import { t } from "../../lib/i18n";
   import Icon from "../editors/Icon.svelte";
   import ResizeHandle from "../ResizeHandle.svelte";
   import {
@@ -93,10 +94,10 @@
 
   const mobileViewMeta = $derived(
     drawerView === "files"
-      ? { icon: "folder", label: "Files" }
+      ? { icon: "folder", label: t("drawer.files") }
       : drawerView === "search"
-        ? { icon: "search", label: "Search" }
-        : { icon: "hash", label: "Tags" },
+        ? { icon: "search", label: t("drawer.search") }
+        : { icon: "hash", label: t("drawer.tags") },
   );
 
   let draggingNote = $state<NoteSummaryDto | null>(null);
@@ -454,30 +455,30 @@
         <button
           class="desktop-tab-btn"
           class:active={drawerView === "files"}
-          title="Archivos"
+          title={t("drawer.files")}
           onclick={() => onSetDrawerView("files")}
         >
           <Icon name="folder" size={15} />
-          <span>Archivos</span>
+          <span>{t("drawer.files")}</span>
         </button>
         <button
           class="desktop-tab-btn"
           class:active={drawerView === "search"}
-          title="Buscar"
+          title={t("drawer.search")}
           onclick={() => onSetDrawerView("search")}
         >
           <Icon name="search" size={15} />
-          <span>Buscar</span>
+          <span>{t("drawer.search")}</span>
         </button>
         <button
           class="desktop-tab-btn"
           class:active={drawerView === "tags"}
-          title="Etiquetas (Tags)"
+          title={t("app.tags")}
           onclick={() => onSetDrawerView("tags")}
         >
           <Icon name="hash" size={15} />
           <span
-            >Tags {#if allTags.length > 0}({allTags.length}){/if}</span
+            >{t("drawer.tags")} {#if allTags.length > 0}({allTags.length}){/if}</span
           >
         </button>
       </div>
@@ -485,25 +486,25 @@
 
     {#if drawerView === "files"}
       <div class="desktop-file-toolbar">
-        <button class="desktop-tool-btn" title="Nueva nota" onclick={() => void onCreateNote()}>
+        <button class="desktop-tool-btn" title={t("app.newNote")} onclick={() => void onCreateNote()}>
           <Icon name="note-new" size={16} />
         </button>
         <button
           class="desktop-tool-btn"
-          title="Nueva carpeta"
+          title={t("drawer.newFolder")}
           onclick={() => void onCreateFolder()}
         >
           <Icon name="folder-plus" size={16} />
         </button>
-        <button class="desktop-tool-btn" title="Cambiar orden" onclick={toggleSort}>
+        <button class="desktop-tool-btn" title={t("common.changeOrder")} onclick={toggleSort}>
           <Icon name="sort-lines" size={16} />
         </button>
-        <button class="desktop-tool-btn" title="Revelar nota activa" onclick={revealActive}>
+        <button class="desktop-tool-btn" title={t("drawer.reveal")} onclick={revealActive}>
           <Icon name="locate-file" size={16} />
         </button>
         <button
           class="desktop-tool-btn"
-          title={collapsedFolders.length ? "Expandir todo" : "Contraer todo"}
+          title={collapsedFolders.length ? t("drawer.expandAll") : t("drawer.collapseAll")}
           onclick={collapsedFolders.length ? expandAll : collapseAll}
         >
           <Icon name={collapsedFolders.length ? "chevrons" : "chevrons-in"} size={16} />
@@ -515,7 +516,7 @@
       <button
         class="floating-btn small"
         onclick={() => onSetSidebarOpen(false)}
-        aria-label="Cerrar"
+        aria-label={t("common.close")}
       >
         <Icon name="sidebar" size={18} />
       </button>
@@ -538,7 +539,7 @@
           class:drop-target={dragOverFolder === ""}
           data-drop-folder=""
         >
-          Soltar aquí para mover a la raíz del Vault
+          {t("drawer.dropRoot")}
         </div>
       {/if}
       {#snippet renderNode(node: FolderNode, depth: number)}
@@ -560,7 +561,7 @@
               class="tree-chevron"
               onmousedown={(e) => e.preventDefault()}
               onclick={() => toggleFolder(folder.path)}
-              aria-label="Alternar carpeta"
+              aria-label={t("drawer.toggleFolder")}
             >
               <Icon
                 name={collapsedFolders.includes(folder.path) ? "chevron-right" : "chevron-down"}
@@ -618,13 +619,13 @@
       {/snippet}
       {@render renderNode(folderTree, 0)}
       {#if notes.length === 0 && folders.length === 0}
-        <div class="list-caption">Sin notas. Crea la primera.</div>
+        <div class="list-caption">{t("drawer.noNotes")}</div>
       {/if}
     </div>
   {:else if drawerView === "search"}
     <div class="drawer-search">
       <input
-        placeholder="Buscar notas…"
+        placeholder={t("drawer.searchNotes")}
         bind:value={searchQuery}
         oninput={(e) => void doSearch(e.currentTarget.value)}
       />
@@ -637,13 +638,13 @@
           </button>
         {/each}
         {#if searchQuery.trim() && searchHits.length === 0}
-          <div class="list-caption">Sin resultados</div>
+          <div class="list-caption">{t("drawer.noResults")}</div>
         {/if}
       </div>
     </div>
   {:else}
     <div class="drawer-search">
-      <input placeholder="Filtrar etiquetas (#tag)…" bind:value={tagFilter} />
+      <input placeholder={t("drawer.filterTags")} bind:value={tagFilter} />
       <div class="tree search-results">
         {#each filteredTags as tag (tag)}
           {@const taggedNotes = notesForTag(tag)}
@@ -663,7 +664,7 @@
               <button
                 type="button"
                 class="desktop-tool-btn"
-                title="Buscar notas con #{tag}"
+                title={t("drawer.searchTag", { tag })}
                 onclick={() => void searchByTag(tag)}
               >
                 <Icon name="search" size={13} />
@@ -691,8 +692,8 @@
         {#if filteredTags.length === 0}
           <div class="list-caption">
             {allTags.length === 0
-              ? "Sin etiquetas. Escribe #etiqueta en cualquier nota."
-              : "Sin etiquetas coincidentes."}
+              ? t("drawer.noTags")
+              : t("drawer.noTagMatch")}
           </div>
         {/if}
       </div>
@@ -704,35 +705,40 @@
       <div class="drawer-actions-row">
         <button
           class="drawer-action"
-          title="Nueva nota"
-          aria-label="Nueva nota"
+          title={t("app.newNote")}
+          aria-label={t("app.newNote")}
           onclick={() => void onCreateNote()}
         >
           <Icon name="note-new" size={19} />
         </button>
         <button
           class="drawer-action"
-          title="Nueva carpeta"
-          aria-label="Nueva carpeta"
+          title={t("drawer.newFolder")}
+          aria-label={t("drawer.newFolder")}
           onclick={() => void onCreateFolder()}
         >
           <Icon name="folder-plus" size={19} />
         </button>
-        <button class="drawer-action" title="Orden" aria-label="Cambiar orden" onclick={toggleSort}>
+        <button
+          class="drawer-action"
+          title={t("drawer.order")}
+          aria-label={t("common.changeOrder")}
+          onclick={toggleSort}
+        >
           <Icon name="sort-lines" size={19} />
         </button>
         <button
           class="drawer-action"
-          title="Revelar nota activa"
-          aria-label="Revelar nota activa"
+          title={t("drawer.reveal")}
+          aria-label={t("drawer.reveal")}
           onclick={revealActive}
         >
           <Icon name="locate-file" size={19} />
         </button>
         <button
           class="drawer-action"
-          title={collapsedFolders.length ? "Expandir todo" : "Contraer todo"}
-          aria-label={collapsedFolders.length ? "Expandir todo" : "Contraer todo"}
+          title={collapsedFolders.length ? t("drawer.expandAll") : t("drawer.collapseAll")}
+          aria-label={collapsedFolders.length ? t("drawer.expandAll") : t("drawer.collapseAll")}
           onclick={collapsedFolders.length ? expandAll : collapseAll}
         >
           <Icon name={collapsedFolders.length ? "chevrons" : "chevrons-in"} size={19} />
@@ -743,7 +749,7 @@
         <button
           type="button"
           class="mobile-view-selector"
-          aria-label="Cambiar vista de navegación"
+          aria-label={t("drawer.switchView")}
           aria-expanded={mobileViewMenuOpen}
           onclick={() => (mobileViewMenuOpen = !mobileViewMenuOpen)}
         >
@@ -754,16 +760,16 @@
         {#if mobileViewMenuOpen}
           <div class="mobile-view-menu">
             <button class:active={drawerView === "files"} onclick={() => selectMobileView("files")}>
-              <Icon name="folder" size={17} /> Files
+              <Icon name="folder" size={17} /> {t("drawer.files")}
             </button>
             <button
               class:active={drawerView === "search"}
               onclick={() => selectMobileView("search")}
             >
-              <Icon name="search" size={17} /> Search
+              <Icon name="search" size={17} /> {t("drawer.search")}
             </button>
             <button class:active={drawerView === "tags"} onclick={() => selectMobileView("tags")}>
-              <Icon name="hash" size={17} /> Tags
+              <Icon name="hash" size={17} /> {t("drawer.tags")}
             </button>
           </div>
         {/if}
@@ -778,13 +784,15 @@
           >
             {vault?.name || "Notium"}
           </button>
-          <div class="vault-count">{notes.length} archivos · {folders.length} carpetas</div>
+          <div class="vault-count">
+            {t("drawer.count", { notes: notes.length, folders: folders.length })}
+          </div>
         </div>
         <div class="drawer-footer-btns">
           <button
             class="drawer-settings"
-            title="Ajustes"
-            aria-label="Ajustes"
+            title={t("app.settings")}
+            aria-label={t("app.settings")}
             onclick={() => (onSetSidebarOpen(false), onOpenSettings())}
           >
             <Icon name="settings" size={19} />
@@ -797,7 +805,7 @@
       <button
         type="button"
         class="vault-name-btn"
-        title="Cambiar o gestionar Vaults"
+        title={t("drawer.vaults")}
         onclick={onOpenVaultModal}
       >
         {vault?.name || "Notium"}
@@ -825,7 +833,7 @@
   >
     📄 {draggingNote.title}
     {#if dragOverFolder !== null}
-      <span class="touch-drag-dest">→ {dragOverFolder || "Raíz"}</span>
+      <span class="touch-drag-dest">→ {dragOverFolder || t("drawer.root")}</span>
     {/if}
   </div>
 {/if}

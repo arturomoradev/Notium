@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { pushBackHandler } from "../../lib/backStack";
   import { call } from "../../lib/ipc/commands";
+  import { t } from "../../lib/i18n";
   import type { SearchHitDto } from "../../lib/ipc/types";
 
   interface Props {
@@ -76,11 +77,11 @@
 </script>
 
 <div class="palette-overlay">
-  <div class="palette" bind:this={root} role="dialog" tabindex="-1" aria-label="Buscar notas">
+  <div class="palette" bind:this={root} role="dialog" tabindex="-1" aria-label={t("palette.label")}>
     <input
       class="palette-input"
       bind:this={inputEl}
-      placeholder="Buscar notas (FTS)…"
+      placeholder={t("palette.placeholder")}
       oninput={(e) => search(e.currentTarget.value)}
       onkeydown={onKeydown}
     />
@@ -102,7 +103,7 @@
         </div>
       {/each}
       {#if query.trim() && hits.length === 0}
-        <div class="palette-empty">Sin resultados</div>
+        <div class="palette-empty">{t("drawer.noResults")}</div>
       {/if}
     </div>
   </div>

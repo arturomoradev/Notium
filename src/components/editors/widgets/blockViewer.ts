@@ -2,6 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { icons } from "../../../lib/icons";
 import { pushBackHandler } from "../../../lib/backStack";
 import { editBlockEffect } from "./caches";
+import { t } from "../../../lib/i18n";
 
 const svgIcon = (name: string) =>
   `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
@@ -40,7 +41,7 @@ export function openBlockSource(view: EditorView, dom: HTMLElement, length: numb
 export function addEditButton(el: HTMLElement, onEdit: () => void): void {
   const bottom = document.createElement("div");
   bottom.className = "cm-block-actions cm-block-actions-bottom";
-  bottom.append(iconButton("pencil", "Editar código", onEdit));
+  bottom.append(iconButton("pencil", t("block.edit"), onEdit));
   el.append(bottom);
 }
 
@@ -52,7 +53,7 @@ export function addViewerActions(
   el.classList.add("cm-viewable");
   const top = document.createElement("div");
   top.className = "cm-block-actions cm-block-actions-top";
-  const copy = iconButton("copy", "Copiar código", () => {
+  const copy = iconButton("copy", t("block.copy"), () => {
     void navigator.clipboard
       ?.writeText(opts.code)
       .then(() => {
@@ -61,7 +62,7 @@ export function addViewerActions(
       })
       .catch(() => {});
   });
-  const exp = iconButton("download", "Exportar como imagen", () => {
+  const exp = iconButton("download", t("block.export"), () => {
     const img = opts.image();
     if (img) void exportImage(img, opts.name).catch((e) => console.error("Export failed:", e));
   });
@@ -104,7 +105,7 @@ async function saveBlob(filename: string, render: () => Promise<Blob>): Promise<
     try {
       handle = await w.showSaveFilePicker({
         suggestedName: filename,
-        types: [{ description: "Imagen PNG", accept: { "image/png": [".png"] } }],
+        types: [{ description: t("block.png"), accept: { "image/png": [".png"] } }],
       });
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
@@ -218,7 +219,7 @@ async function renderPng(source: Element): Promise<Blob> {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!png) throw new Error("No se pudo generar la imagen");
+  if (!png) throw new Error(t("block.renderFailed"));
   return png;
 }
 
@@ -265,11 +266,11 @@ export function openLightbox(source: Element): void {
   };
 
   bar.append(
-    iconButton("minus", "Alejar", () => zoomBy(1 / 1.25)),
+    iconButton("minus", t("block.zoomOut"), () => zoomBy(1 / 1.25)),
     label,
-    iconButton("plus", "Acercar", () => zoomBy(1.25)),
-    iconButton("restore", "Restablecer zoom", reset),
-    iconButton("x", "Cerrar", () => close()),
+    iconButton("plus", t("block.zoomIn"), () => zoomBy(1.25)),
+    iconButton("restore", t("block.zoomReset"), reset),
+    iconButton("x", t("common.close"), () => close()),
   );
   overlay.append(stage, bar);
 

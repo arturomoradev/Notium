@@ -26,6 +26,7 @@ import type { FormattingEngine } from "./toolbar";
 import { scheduleCaretReveal, updateViewport } from "../../lib/mobile/viewport";
 import { mdToPlainText } from "../../lib/plainText";
 import { call } from "../../lib/ipc/commands";
+import { t } from "../../lib/i18n";
 import {
   editMarkdownTable,
   insertMarkdown,
@@ -212,8 +213,8 @@ export function mountMarkdown(
         const empty = document.createElement("div");
         empty.className = "cm-completionEmpty";
         empty.textContent = query.includes("#")
-          ? "No hay secciones coincidentes"
-          : "No hay notas coincidentes";
+          ? t("complete.noSections")
+          : t("complete.noNotes");
         customCompletionMenu.appendChild(empty);
       }
       customCompletionItems.forEach((item, index) => {
@@ -369,7 +370,7 @@ export function mountMarkdown(
         };
       }),
       EditorView.contentAttributes.of({
-        "aria-label": "Editor Markdown",
+        "aria-label": t("editor.label"),
         spellcheck: "true",
         autocorrect: "on",
         autocapitalize: "sentences",

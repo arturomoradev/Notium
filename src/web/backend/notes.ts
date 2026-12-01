@@ -9,6 +9,7 @@ import type {
   TrashItemDto,
 } from "../../lib/ipc/types.ts";
 import { sanitizeFolderPath, sanitizeTitle, titleFromPath } from "../core.ts";
+import { t } from "../../lib/i18n/index.ts";
 import {
   folderOp,
   localOp,
@@ -62,7 +63,7 @@ export function summary(n: WebNote): NoteSummaryDto {
 
 export function find(noteId: string): WebNote {
   const n = vault.state.notes[noteId];
-  if (!n || n.deleted) throw new Error(`Nota no encontrada: ${noteId}`);
+  if (!n || n.deleted) throw new Error(t("web.noteNotFound", { id: noteId }));
   return n;
 }
 
@@ -114,7 +115,9 @@ export async function createNote(
   folder?: string | null,
 ): Promise<NoteContentDto> {
   const id = `note_${crypto.randomUUID().replaceAll("-", "")}`;
-  const name = sanitizeTitle(title?.trim() || `Sin título ${Math.floor(Date.now() / 1000)}`);
+  const name = sanitizeTitle(
+    title?.trim() || t("note.untitled", { n: Math.floor(Date.now() / 1000) }),
+  );
   const path = dedupPath(folderDir(folder ?? ""), name);
   return contentDto(await commit(id, "create", newDoc(id), 0, path));
 }
@@ -165,16 +168,16 @@ export async function createFolder(name: string): Promise<string> {
 export async function renameFolder(folder: string, newName: string): Promise<string> {
   const oldClean = sanitizeFolderPath(folder);
   const input = sanitizeFolderPath(newName);
-  if (!oldClean || !input) throw new Error("Nombre de carpeta no válido");
+  if (!oldClean || !input) throw new Error(t("web.badFolderName"));
   const parent = oldClean.includes("/") ? oldClean.slice(0, oldClean.lastIndexOf("/")) : "";
   const newClean = input.includes("/") || !parent ? input : `${parent}/${input}`;
   if (newClean === oldClean) return oldClean;
   if (newClean.startsWith(`${oldClean}/`))
-    throw new Error("No se puede mover una carpeta dentro de sí misma");
+    throw new Error(t("web.folderIntoItself"));
   const oldPrefix = `${NOTES_DIR}/${oldClean}/`;
   const newPrefix = `${NOTES_DIR}/${newClean}/`;
   if (liveNotes().some((n) => pathOf(n).startsWith(newPrefix))) {
-    throw new Error("La carpeta de destino ya existe");
+    throw new Error(t("web.folderExists"));
   }
   for (const n of liveNotes().filter((n) => pathOf(n).startsWith(oldPrefix))) {
     await setPath(n, newPrefix + pathOf(n).slice(oldPrefix.length));
@@ -195,7 +198,7 @@ export async function renameFolder(folder: string, newName: string): Promise<str
 /** Like `LocalVault::delete_folder`: notes go to the parent folder (keep) or to the trash. */
 export async function deleteFolder(folder: string, keepContent: boolean): Promise<number> {
   const clean = sanitizeFolderPath(folder);
-  if (!clean) throw new Error("No se puede borrar la carpeta raíz");
+  if (!clean) throw new Error(t("web.rootFolder"));
   const prefix = `${NOTES_DIR}/${clean}/`;
   const parent = clean.includes("/") ? clean.slice(0, clean.lastIndexOf("/")) : "";
   const inside = liveNotes().filter((n) => pathOf(n).startsWith(prefix));
@@ -239,7 +242,7 @@ export function listTrash(): TrashItemDto[] {
 
 function findTrashed(trashId: string): WebNote {
   const n = vault.state.notes[trashId];
-  if (!n?.deleted || !n.doc) throw new Error(`No está en la papelera: ${trashId}`);
+  if (!n?.deleted || !n.doc) throw new Error(t("web.notInTrash", { id: trashId }));
   return n;
 }
 

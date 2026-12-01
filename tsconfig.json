@@ -7,6 +7,8 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    // src/lib/i18n is also loaded by the web backend under Node tests, which need real extensions.
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true,

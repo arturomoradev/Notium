@@ -2,6 +2,7 @@
 // native app keeps using src/main.ts; nothing here is bundled into it.
 import { mount, unmount } from "svelte";
 import App from "../App.svelte";
+import { t } from "../lib/i18n/index.ts";
 import "@fontsource/poppins/400.css";
 import "@fontsource/poppins/500.css";
 import "@fontsource/poppins/600.css";
@@ -30,8 +31,8 @@ async function start(session: Session): Promise<void> {
 function addLogout(): void {
   const btn = document.createElement("button");
   btn.className = "web-logout";
-  btn.textContent = "Salir";
-  btn.title = "Cerrar sesión y borrar las notas de este navegador";
+  btn.textContent = t("web.signOut");
+  btn.title = t("web.logout");
   btn.onclick = async () => {
     clearSession();
     await clearCache();

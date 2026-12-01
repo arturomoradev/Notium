@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
+  import { t } from "../../lib/i18n";
   import type { ToolbarAction } from "./toolbar";
 
   interface Props {
@@ -30,7 +31,7 @@
   }
 </script>
 
-<div class="format-pill" role="toolbar" aria-label="Formato">
+<div class="format-pill" role="toolbar" aria-label={t("toolbar.label")}>
   <div class="pill-scroll" use:wheelToHorizontal>
     {#each actions as a (a.id)}
       <button

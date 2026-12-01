@@ -1,4 +1,6 @@
 import type { LinkReferenceDto, NoteSummaryDto, SyncStatusDto } from "../ipc/types";
+import { lang, t } from "../i18n";
+import { localizeMessage } from "../i18n/errors";
 
 export type DrawerView = "files" | "search" | "tags";
 export type PanelTab = "backlinks" | "conflicts";
@@ -20,25 +22,27 @@ export function getSyncUiMeta(syncStatus: SyncStatusDto): {
 
   const label =
     syncStatus.state === "synced"
-      ? "Sincronizado"
+      ? t("sync.label.synced")
       : syncStatus.state === "syncing"
-        ? "Sincronizando…"
+        ? t("sync.label.syncing")
         : syncStatus.state === "error"
-          ? "Error sinc."
+          ? t("sync.label.error")
           : syncStatus.state === "paused"
-            ? "Pausado"
-            : "Sin sincronizar";
+            ? t("sync.label.paused")
+            : t("sync.label.off");
 
   const tooltip =
     syncStatus.state === "synced"
-      ? `Sincronizado con la nube${syncStatus.last_synced_at ? ` (${new Date(syncStatus.last_synced_at * 1000).toLocaleTimeString()})` : ""}`
+      ? `${t("sync.tip.synced")}${syncStatus.last_synced_at ? ` (${new Date(syncStatus.last_synced_at * 1000).toLocaleTimeString(lang)})` : ""}`
       : syncStatus.state === "syncing"
-        ? "Sincronizando cambios con la nube…"
+        ? t("sync.tip.syncing")
         : syncStatus.state === "error"
-          ? `Error de sincronización: ${syncStatus.last_error || "Desconocido"} (clic para ver)`
+          ? t("sync.tip.error", {
+              msg: syncStatus.last_error ? formatError(syncStatus.last_error) : t("sync.tip.unknown"),
+            })
           : syncStatus.state === "paused"
-            ? "Sincronización pausada"
-            : "Sincronización desactivada (clic para configurar)";
+            ? t("sync.tip.paused")
+            : t("sync.tip.off");
 
   return { iconName, label, tooltip };
 }
@@ -57,17 +61,22 @@ export type TreeActionModal =
   | { kind: "delete-folder"; folderPath: string; folderName: string }
   | { kind: "move-folder-vault"; folderPath: string; folderName: string };
 
+/** An error for the user, in the app's language (backend and server messages are translated). */
 export function formatError(e: unknown): string {
   if (e == null) return "";
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return localizeMessage(e);
+  if (e instanceof Error) return localizeMessage(e.message);
   if (typeof e === "object") {
     const obj = e as Record<string, unknown>;
-    if (typeof obj.message === "string") return obj.message;
-    if (typeof obj.detail === "string") {
-      return obj.code ? `${obj.code}: ${obj.detail}` : obj.detail;
+    if (typeof obj.message === "string") return localizeMessage(obj.message);
+    // CommandError from Rust: { code, detail }.
+    if (obj.code === "vault_closed") return t("err.vaultClosed");
+    if (obj.code === "conflict") return t("err.conflict");
+    if (obj.code === "not_found" && typeof obj.detail === "string") {
+      return t("err.noteNotFound", { name: obj.detail });
     }
-    if (typeof obj.error === "string") return obj.error;
+    if (typeof obj.detail === "string") return localizeMessage(obj.detail);
+    if (typeof obj.error === "string") return localizeMessage(obj.error);
     try {
       return JSON.stringify(e);
     } catch {
