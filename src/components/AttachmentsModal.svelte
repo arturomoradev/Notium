@@ -149,10 +149,6 @@
     if (!embedded && root && !root.contains(e.target as Node)) onClose();
   }
 
-  function onKeydown(e: KeyboardEvent): void {
-    if (!embedded && e.key === "Escape") onClose();
-  }
-
   onMount(() => {
     void loadAttachments();
     return () => {
@@ -168,7 +164,7 @@
   });
 </script>
 
-<svelte:window onmousedown={onDocMousedown} onkeydown={onKeydown} />
+<svelte:window onmousedown={onDocMousedown} />
 
 <div class:modal-overlay={!embedded} class:settings-embedded-host={embedded}>
   <div
@@ -181,7 +177,9 @@
     {#if !embedded}
       <div class="modal-header">
         <h2>{t("att.title", { n: items.length })}</h2>
-        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}
+          ><Icon name="x" size={20} /></button
+        >
       </div>
     {/if}
 
@@ -226,11 +224,7 @@
       </div>
 
       <div class="attachments-search">
-        <input
-          type="text"
-          placeholder={t("att.search")}
-          bind:value={searchQuery}
-        />
+        <input type="text" placeholder={t("att.search")} bind:value={searchQuery} />
       </div>
 
       {#if error}

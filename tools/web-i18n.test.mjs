@@ -7,7 +7,11 @@ import { en } from "../src/lib/i18n/en.ts";
 import { lang } from "../src/lib/i18n/index.ts";
 import { localizeMessage } from "../src/lib/i18n/errors.ts";
 
-const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
+const placeholders = (s) =>
+  [...s.matchAll(/\{(\w+)\}/g)]
+    .map((m) => m[1])
+    .sort()
+    .join(",");
 
 test("es and en have the same keys and placeholders", () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(es).sort());
@@ -27,6 +31,9 @@ test("backend and server errors are translated", { skip: lang !== "en" }, () => 
   const http = localizeMessage(
     'Server https://sync.example.com responded with HTTP error 401: {"error":"No autorizado"}',
   );
-  assert.match(http, /^The server https:\/\/sync\.example\.com answered with error 401: Unauthorized token/);
+  assert.match(
+    http,
+    /^The server https:\/\/sync\.example\.com answered with error 401: Unauthorized token/,
+  );
   assert.equal(localizeMessage("something unexpected"), "something unexpected");
 });

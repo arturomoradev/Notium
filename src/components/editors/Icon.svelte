@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { icons } from "../../lib/icons";
+  import { ICON_VIEWBOX, icons } from "../../lib/icons";
 
   interface Props {
     name: string;
@@ -13,14 +13,10 @@
 <svg
   class="notium-icon"
   style="--icon-size: {size}px"
-  viewBox="0 0 24 24"
+  viewBox={ICON_VIEWBOX}
   width={size}
   height={size}
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
+  fill="currentColor"
   aria-hidden="true"
 >
   <!-- `markup` comes from the static icon table in lib/icons.ts, never from user content. -->

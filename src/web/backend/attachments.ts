@@ -28,9 +28,7 @@ export async function importAttachment(
   filename: string,
 ): Promise<string> {
   if (bytes.byteLength > MAX_BLOB_BYTES) {
-    throw new Error(
-      t("web.attachmentTooBig", { mb: (bytes.byteLength / 1e6).toFixed(1) }),
-    );
+    throw new Error(t("web.attachmentTooBig", { mb: (bytes.byteLength / 1e6).toFixed(1) }));
   }
   const path = attachmentPath(filename);
   const hash = contentHash(bytes);

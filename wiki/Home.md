@@ -15,6 +15,7 @@ It runs on **Windows**, **Android**, **macOS**, **iOS** and the **web**, and is 
 - [[Attachments]]: images and files inside your notes
 - [[Vaults, Trash and Backups|Vaults-Trash-and-Backups]]: multiple vaults, the 30-day trash, export/import
 - [[Settings]]: every option explained
+- [[Custom Themes]]: build `.json` colour and `.css` theme files Notium can load
 - [[Cloud Sync]]: host your own sync server on Cloudflare
 - [[Web App]]: use your notes from any browser
 - [[Building from Source]]: for developers

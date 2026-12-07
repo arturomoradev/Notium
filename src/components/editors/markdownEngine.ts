@@ -26,7 +26,7 @@ import type { FormattingEngine } from "./toolbar";
 import { scheduleCaretReveal, updateViewport } from "../../lib/mobile/viewport";
 import { mdToPlainText } from "../../lib/plainText";
 import { call } from "../../lib/ipc/commands";
-import { t } from "../../lib/i18n";
+import { lang, t } from "../../lib/i18n";
 import {
   editMarkdownTable,
   insertMarkdown,
@@ -43,6 +43,7 @@ import {
 } from "./widgets/caches";
 import { makeLivePreviewField } from "./widgets/liveDecorations";
 import { inlineTitle } from "./widgets/inlineTitle";
+import { latexCalc } from "./calc/calcExtension";
 
 export { invalidateEmbedCache };
 export type MarkdownViewMode = "live" | "source" | "reading";
@@ -212,9 +213,7 @@ export function mountMarkdown(
       if (customCompletionItems.length === 0) {
         const empty = document.createElement("div");
         empty.className = "cm-completionEmpty";
-        empty.textContent = query.includes("#")
-          ? t("complete.noSections")
-          : t("complete.noNotes");
+        empty.textContent = query.includes("#") ? t("complete.noSections") : t("complete.noNotes");
         customCompletionMenu.appendChild(empty);
       }
       customCompletionItems.forEach((item, index) => {
@@ -331,6 +330,9 @@ export function mountMarkdown(
       markdown({ codeLanguages: languages }),
       customCompletionKeys,
       keymap.of([
+        // Word's shortcuts for the UI language: Ctrl+N / Ctrl+K in Spanish, Ctrl+B / Ctrl+I in English.
+        { key: lang === "es" ? "Mod-n" : "Mod-b", run: () => (toggleInline("**"), true) },
+        { key: lang === "es" ? "Mod-k" : "Mod-i", run: () => (toggleInline("*"), true) },
         {
           key: "Tab",
           run: (v) => {
@@ -378,6 +380,7 @@ export function mountMarkdown(
       /Android/i.test(navigator.userAgent) ? capitalizeAfterTask : [],
       autocompletion({ override: [tagCompletion] }),
       livePreviewField,
+      latexCalc(),
       cb.onRenameTitle ? inlineTitle(cb.title ?? "", cb.onRenameTitle) : [],
       linkClick,
       modeCompartment.of(modeExtensions(initialMode)),

@@ -1,6 +1,8 @@
 // Formatting-toolbar contract for the Markdown editor (CodeMirror 6).
 import type { EditorView } from "@codemirror/view";
 import { t } from "../../lib/i18n";
+import { recalcFormulas } from "./calc/calcExtension";
+import { sciCalc } from "./calc/sciCalcStore.svelte";
 import {
   cursorCharLeft,
   cursorCharRight,
@@ -114,6 +116,8 @@ const paste: ViewCommand = (v) =>
     .then((t) => v.dispatch(v.state.replaceSelection(t), { scrollIntoView: true }))
     .catch(() => {});
 
+const toggleCalculator: ViewCommand = () => sciCalc.setOpen(!sciCalc.open);
+
 const toggleKeyboard: ViewCommand = (v) => (v.hasFocus ? v.contentDOM.blur() : v.focus());
 
 const now = () => new Date();
@@ -136,7 +140,12 @@ export const TOOLBAR_COMMANDS: ToolbarCommand[] = [
   { id: "quote", title: t("tb.quote"), icon: "quote", run: (e) => e.blockquote() },
   { id: "comment", title: t("tb.comment"), icon: "percent", run: (e) => e.wrap("%%") },
   { id: "link", title: t("tb.link"), icon: "link", run: (e) => e.externalLink() },
-  { id: "bullet-list", title: t("tb.bullet-list"), icon: "bullet-list", run: (e) => e.bulletList() },
+  {
+    id: "bullet-list",
+    title: t("tb.bullet-list"),
+    icon: "bullet-list",
+    run: (e) => e.bulletList(),
+  },
   {
     id: "ordered-list",
     title: t("tb.ordered-list"),
@@ -146,8 +155,19 @@ export const TOOLBAR_COMMANDS: ToolbarCommand[] = [
   { id: "checklist", title: t("tb.checklist"), icon: "checklist", run: (e) => e.taskList() },
   { id: "indent", title: t("tb.indent"), icon: "indent", run: (e) => e.indent() },
   { id: "outdent", title: t("tb.outdent"), icon: "outdent", run: (e) => e.outdent() },
+  {
+    id: "math-pad",
+    title: t("tb.math-pad"),
+    icon: "calculator",
+    run: (e) => e.exec(toggleCalculator),
+  },
   { id: "configure", title: t("tb.configure"), icon: "wrench" },
-  { id: "remove-heading", title: t("tb.remove-heading"), icon: "heading", run: (e) => e.setHeading(0) },
+  {
+    id: "remove-heading",
+    title: t("tb.remove-heading"),
+    icon: "heading",
+    run: (e) => e.setHeading(0),
+  },
   ...[1, 2, 3, 4, 5, 6].map((n) => ({
     id: `h${n}`,
     title: t("tb.h", { n }),
@@ -175,6 +195,7 @@ export const TOOLBAR_COMMANDS: ToolbarCommand[] = [
     icon: "sigma",
     run: (e) => e.insertText("$$\n\n$$", 3),
   },
+  { id: "recalc", title: t("tb.recalc"), icon: "sync", run: (e) => e.exec(recalcFormulas) },
   { id: "table", title: t("tb.table"), icon: "table", run: (e) => e.insertTable() },
   { id: "footnote", title: t("tb.footnote"), icon: "superscript", run: (e) => e.exec(footnote) },
   { id: "line-up", title: t("tb.line-up"), icon: "arrow-up", run: (e) => e.exec(moveLineUp) },

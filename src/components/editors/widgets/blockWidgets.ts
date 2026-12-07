@@ -48,7 +48,13 @@ export function appendInlineMarkdown(parent: HTMLElement, text: string): void {
     } else {
       const el = document.createElement("span");
       el.className =
-        bold !== undefined ? "cm-bold" : italic !== undefined ? "cm-italic" : strike !== undefined ? "cm-strike" : "cm-highlight";
+        bold !== undefined
+          ? "cm-bold"
+          : italic !== undefined
+            ? "cm-italic"
+            : strike !== undefined
+              ? "cm-strike"
+              : "cm-highlight";
       appendInlineMarkdown(el, bold ?? italic ?? strike ?? mark);
       parent.append(el);
     }
@@ -88,10 +94,7 @@ export class MarkdownTableWidget extends WidgetType {
     super();
   }
   eq(other: MarkdownTableWidget): boolean {
-    return (
-      other.editable === this.editable &&
-      other.rows.join("\n") === this.rows.join("\n")
-    );
+    return other.editable === this.editable && other.rows.join("\n") === this.rows.join("\n");
   }
   private shape(): string {
     return `${this.editable}:` + this.rows.map((r) => tableCellRanges(r).length).join(",");
@@ -508,7 +511,9 @@ export class MermaidDiagramWidget extends WidgetType {
       code: this.code,
       name: "diagrama",
       image: () => container.querySelector(".cm-mermaid-diagram svg"),
-      onEdit: this.editable ? () => openBlockSource(view, container, this.to - this.from) : undefined,
+      onEdit: this.editable
+        ? () => openBlockSource(view, container, this.to - this.from)
+        : undefined,
     });
     return blockGap(container);
   }

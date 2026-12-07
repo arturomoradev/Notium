@@ -3,11 +3,7 @@
 import { mount, unmount } from "svelte";
 import App from "../App.svelte";
 import { t } from "../lib/i18n/index.ts";
-import "@fontsource/poppins/400.css";
-import "@fontsource/poppins/500.css";
-import "@fontsource/poppins/600.css";
-import "@fontsource/poppins/700.css";
-import "@fontsource/poppins/400-italic.css";
+import "@fontsource-variable/google-sans-flex/rond.css";
 import "@fontsource/cascadia-code/400.css";
 import "@fontsource/cascadia-code/700.css";
 import "../app.css";

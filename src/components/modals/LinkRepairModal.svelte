@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LinkReferenceDto, NoteSummaryDto } from "../../lib/ipc/types";
   import { t } from "../../lib/i18n";
+  import Icon from "../editors/Icon.svelte";
 
   interface Props {
     note: NoteSummaryDto;
@@ -24,7 +25,9 @@
   >
     <div class="modal-header">
       <h2>{t("repair.title")}</h2>
-      <button class="icon-btn" onclick={onCancel} aria-label={t("common.close")}>✕</button>
+      <button class="icon-btn" onclick={onCancel} aria-label={t("common.close")}
+        ><Icon name="x" size={20} /></button
+      >
     </div>
 
     <div class="modal-body tree-modal-body">

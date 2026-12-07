@@ -336,6 +336,7 @@ fn cfg_for(url: String) -> SyncConfig {
         auto_sync: true,
         interval_secs: 10,
         bound_to: String::new(),
+        attachments_wifi_only: false,
     }
 }
 
@@ -637,4 +638,52 @@ fn attachment_deletes_sync_both_ways() {
         .unwrap()
         .iter()
         .all(|(_, p)| p != "attachments/a.png"));
+}
+
+// --- Attachments wait for Wi-Fi when asked, without holding back the cursor ---
+#[test]
+fn wifi_only_attachments_wait_for_an_unmetered_network() {
+    let hash = notium_core::hash::content_hash(b"imagen");
+    let blob_hash = hash.clone();
+    let url = mock_server(move |req| {
+        if req.line.starts_with("POST /sync/push") {
+            (200, accept_all(req))
+        } else if req.line.starts_with("GET /sync/blob") {
+            (200, "imagen".into())
+        } else if req.line.contains("since=") {
+            (200, pull_json("s:1", &[], serde_json::json!([])))
+        } else {
+            let blobs = serde_json::json!([{ "hash": blob_hash, "path": "attachments/x.png" }]);
+            (200, pull_json("s:1", &[], blobs))
+        }
+    });
+    let (d, h) = device();
+    let (shared, root) = shared(&d, h);
+    let cfg = SyncConfig {
+        attachments_wifi_only: true,
+        ..cfg_for(url)
+    };
+    let exists = |s: &SharedVault| {
+        s.lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .vault
+            .exists("attachments/x.png")
+    };
+
+    crate::sync::set_metered(true);
+    run_sync_cycle(&shared, &root, &cfg).unwrap();
+    assert!(!exists(&shared), "downloaded on mobile data");
+
+    crate::sync::set_metered(false);
+    run_sync_cycle(&shared, &root, &cfg).unwrap();
+    assert!(exists(&shared), "not downloaded once on Wi-Fi");
+    let g = shared.lock().unwrap();
+    assert!(g
+        .as_ref()
+        .unwrap()
+        .sync
+        .is_blob_synced(&hash, "attachments/x.png")
+        .unwrap());
 }

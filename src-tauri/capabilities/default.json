@@ -54,6 +54,8 @@
     "allow-sync-now",
     "allow-configure-sync-server",
     "allow-pause-sync",
-    "allow-resume-sync"
+    "allow-resume-sync",
+    "allow-autostart-get",
+    "allow-autostart-set"
   ]
 }

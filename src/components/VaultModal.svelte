@@ -288,10 +288,6 @@
     if (root && !root.contains(e.target as Node)) onClose();
   }
 
-  function onKeydown(e: KeyboardEvent): void {
-    if (!firstRun && e.key === "Escape") onClose();
-  }
-
   onMount(() => {
     void loadProfiles();
   });
@@ -299,7 +295,7 @@
   onMount(() => pushBackHandler(() => (firstRun ? false : (onClose(), true))));
 </script>
 
-<svelte:window onmousedown={onDocMousedown} onkeydown={onKeydown} />
+<svelte:window onmousedown={onDocMousedown} />
 
 <div class="modal-overlay">
   <div class="modal vault-modal" bind:this={root} role="dialog" aria-label={t("vault.title")}>
@@ -309,7 +305,9 @@
         {firstRun ? t("vault.welcome") : t("vault.title")}
       </h2>
       {#if !firstRun}
-        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}
+          ><Icon name="x" size={20} /></button
+        >
       {/if}
     </div>
 
@@ -325,7 +323,7 @@
         <div class="vault-section">
           <strong>{t("vault.firstName")}</strong>
           <span class="setting-hint">{t("vault.firstName.hint")}</span>
-          <div class="vault-input-row">
+          <div class="vault-input-row stacked">
             <input
               type="text"
               placeholder={t("vault.firstName.placeholder")}
@@ -374,7 +372,8 @@
                 <div class="vault-row-info">
                   <strong
                     >{p.name}
-                    {#if p.active}<span class="badge md">{t("vault.activeBadge")}</span>{/if}</strong
+                    {#if p.active}<span class="badge md">{t("vault.activeBadge")}</span
+                      >{/if}</strong
                   >
                   <span class="trash-meta">{p.path}</span>
                 </div>

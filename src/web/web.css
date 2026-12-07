@@ -18,3 +18,16 @@
 .web-logout:focus-visible {
   opacity: 1;
 }
+/* The calculator covers the bottom of the window (all of it on phones): the button
+   would sit on its "=" key. */
+body:has(.sci-calc) .web-logout {
+  display: none;
+}
+/* Phone layout: the bottom corner holds the new-note button and the toolbar, so the
+   button moves to the free space between the top bar buttons. */
+.is-compact .web-logout {
+  top: calc(env(safe-area-inset-top, 0px) + 22px);
+  bottom: auto;
+  right: 50%;
+  transform: translateX(50%);
+}

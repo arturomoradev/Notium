@@ -1,8 +1,13 @@
+#[cfg(target_os = "android")]
+mod background_sync;
 mod commands;
 mod dto;
 mod error;
+mod opened_files;
 mod state;
 mod sync;
+#[cfg(windows)]
+mod tray;
 #[cfg(windows)]
 mod win_shortcut;
 
@@ -10,7 +15,38 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // A second launch ("Open with" on a .md while Notium runs) hands its files to this window.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        use tauri::Emitter;
+        if opened_files::queue_from_argv(&argv, std::path::Path::new(&cwd)) {
+            let _ = app.emit("notium://open-file", ());
+        }
+        #[cfg(windows)]
+        tray::show(app);
+        #[cfg(not(windows))]
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![tray::MINIMIZED_ARG]),
+        ))
+        // Closing hides the window in the tray; "Quit" in the tray menu exits.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
+                    api.prevent_close();
+                    tray::hide(&w);
+                }
+            }
+        });
+    let app = builder
         // Opens http(s) links in the system browser; the webview ignores target="_blank".
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -25,9 +61,19 @@ pub fn run() {
             if let Ok(dir) = app.path().app_data_dir() {
                 sync::init_install_id(&dir);
             }
-            app.manage(state::AppState::new());
+            let app_state = state::AppState::new();
+            #[cfg(target_os = "android")]
+            background_sync::register_app_vault(app_state.vault.clone());
+            app.manage(app_state);
+            #[cfg(desktop)]
+            if let Ok(cwd) = std::env::current_dir() {
+                let argv: Vec<String> = std::env::args().collect();
+                opened_files::queue_from_argv(&argv, &cwd);
+            }
             #[cfg(windows)]
             win_shortcut::ensure_start_menu_shortcut(app.config().identifier.clone());
+            #[cfg(windows)]
+            tray::setup(app)?;
             #[cfg(desktop)]
             {
                 if let Some(window) = app.get_webview_window("main") {
@@ -87,6 +133,10 @@ pub fn run() {
             commands::configure_sync_server,
             commands::pause_sync,
             commands::resume_sync,
+            commands::autostart_get,
+            commands::autostart_set,
+            opened_files::take_opened_files,
+            opened_files::opened_file_save,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

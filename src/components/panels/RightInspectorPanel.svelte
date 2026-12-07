@@ -216,8 +216,10 @@
       <Icon name={panelTab === "conflicts" ? "alert" : "link"} size={15} />
       {panelTab === "conflicts" ? t("panel.conflicts") : t("panel.title")}
     </span>
-    <button class="floating-btn small" onclick={() => onSetPanelOpen(false)} aria-label={t("common.close")}
-      >✕</button
+    <button
+      class="floating-btn small"
+      onclick={() => onSetPanelOpen(false)}
+      aria-label={t("common.close")}><Icon name="x" size={20} /></button
     >
   </div>
 
@@ -257,9 +259,7 @@
           {/each}
           {#if sortedBacklinks.length === 0}
             <div class="list-caption">
-              {backlinkFilter.trim()
-                ? t("panel.linked.noMatch")
-                : t("panel.linked.none")}
+              {backlinkFilter.trim() ? t("panel.linked.noMatch") : t("panel.linked.none")}
             </div>
           {/if}
         {/if}
@@ -294,9 +294,7 @@
           {/each}
           {#if sortedUnlinked.length === 0}
             <div class="list-caption">
-              {backlinkFilter.trim()
-                ? t("panel.unlinked.noMatch")
-                : t("panel.unlinked.none")}
+              {backlinkFilter.trim() ? t("panel.unlinked.noMatch") : t("panel.unlinked.none")}
             </div>
           {/if}
         {/if}
@@ -355,9 +353,7 @@
           {/each}
           {#if filteredOutlinks.length === 0}
             <div class="list-caption">
-              {backlinkFilter.trim()
-                ? t("panel.outlinks.noMatch")
-                : t("panel.outlinks.none")}
+              {backlinkFilter.trim() ? t("panel.outlinks.noMatch") : t("panel.outlinks.none")}
             </div>
           {/if}
         {/if}
@@ -449,10 +445,12 @@
     {#if isDesktop}
       <div class="drawer-switcher panel-switcher">
         <button class:active={panelTab === "backlinks"} onclick={() => onSetPanelTab("backlinks")}>
-          <Icon name="link" size={14} /> {t("panel.backlinks")}
+          <Icon name="link" size={14} />
+          {t("panel.backlinks")}
         </button>
         <button class:active={panelTab === "conflicts"} onclick={() => onSetPanelTab("conflicts")}>
-          <Icon name="alert" size={14} /> {t("panel.conflicts")}
+          <Icon name="alert" size={14} />
+          {t("panel.conflicts")}
           {#if conflicts.length > 0}({conflicts.length}){/if}
         </button>
       </div>
@@ -475,13 +473,15 @@
               class:active={panelTab === "backlinks"}
               onclick={() => selectMobilePanelTab("backlinks")}
             >
-              <Icon name="link" size={17} /> {t("panel.backlinks")}
+              <Icon name="link" size={17} />
+              {t("panel.backlinks")}
             </button>
             <button
               class:active={panelTab === "conflicts"}
               onclick={() => selectMobilePanelTab("conflicts")}
             >
-              <Icon name="alert" size={17} /> {t("panel.conflicts")}
+              <Icon name="alert" size={17} />
+              {t("panel.conflicts")}
               {#if conflicts.length > 0}({conflicts.length}){/if}
             </button>
           </div>

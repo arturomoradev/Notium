@@ -2,6 +2,7 @@
   import { call } from "../../lib/ipc/commands";
   import { marquee } from "../../lib/marquee";
   import { t } from "../../lib/i18n";
+  import { editorStore } from "../../lib/stores/editor.svelte";
   import Icon from "../editors/Icon.svelte";
   import ResizeHandle from "../ResizeHandle.svelte";
   import {
@@ -88,7 +89,7 @@
   let searchHits = $state<SearchHitDto[]>([]);
   let tagFilter = $state("");
   let expandedTag = $state<string | null>(null);
-  let sortOrder = $state<"az" | "modified">("modified");
+  let sortOrder = $state<"az" | "za">("az");
   let collapsedFolders = $state<string[]>([]);
   let mobileViewMenuOpen = $state(false);
 
@@ -430,7 +431,7 @@
   }
 
   function toggleSort(): void {
-    sortOrder = sortOrder === "az" ? "modified" : "az";
+    sortOrder = sortOrder === "az" ? "za" : "az";
   }
 
   function selectMobileView(view: DrawerView): void {
@@ -478,7 +479,8 @@
         >
           <Icon name="hash" size={15} />
           <span
-            >{t("drawer.tags")} {#if allTags.length > 0}({allTags.length}){/if}</span
+            >{t("drawer.tags")}
+            {#if allTags.length > 0}({allTags.length}){/if}</span
           >
         </button>
       </div>
@@ -486,7 +488,11 @@
 
     {#if drawerView === "files"}
       <div class="desktop-file-toolbar">
-        <button class="desktop-tool-btn" title={t("app.newNote")} onclick={() => void onCreateNote()}>
+        <button
+          class="desktop-tool-btn"
+          title={t("app.newNote")}
+          onclick={() => void onCreateNote()}
+        >
           <Icon name="note-new" size={16} />
         </button>
         <button
@@ -497,7 +503,7 @@
           <Icon name="folder-plus" size={16} />
         </button>
         <button class="desktop-tool-btn" title={t("common.changeOrder")} onclick={toggleSort}>
-          <Icon name="sort-lines" size={16} />
+          <Icon name={sortOrder === "az" ? "sort-lines" : "sort-lines-down"} size={16} />
         </button>
         <button class="desktop-tool-btn" title={t("drawer.reveal")} onclick={revealActive}>
           <Icon name="locate-file" size={16} />
@@ -550,7 +556,7 @@
             data-drop-folder={folder.path}
             data-folder-path={folder.path}
             data-folder-name={folder.name}
-            style="padding-left: {(isDesktop ? 10 : 8) + depth * 14}px"
+            style="padding-left: {8 + depth * 14}px"
             role="treeitem"
             aria-selected={activeFolder === folder.path}
             tabindex="-1"
@@ -601,7 +607,7 @@
             class:long-pressed={longPressedNoteId === note.note_id}
             data-drop-folder={folderOf(note.path)}
             data-note-id={note.note_id}
-            style="padding-left: {(isDesktop ? 28 : 24) + depth * 14}px"
+            style="padding-left: {12 + depth * 14}px"
             onselectstart={(e) => e.preventDefault()}
             onmousedown={(e) => onNoteMouseDown(e, note)}
             oncontextmenu={(e) => openNoteContextMenu(e, note)}
@@ -610,7 +616,12 @@
               void onOpenNote(note.note_id);
             }}
           >
-            <span class="tree-icon"><Icon name="file" size={15} /></span>
+            <span class="tree-icon"
+              ><Icon
+                name={editorStore.checklistNotes.has(note.note_id) ? "checklist" : "file"}
+                size={15}
+              /></span
+            >
             <span class="tree-title" use:marquee
               ><span class="marquee-inner">{note.title}</span></span
             >
@@ -691,9 +702,7 @@
         {/each}
         {#if filteredTags.length === 0}
           <div class="list-caption">
-            {allTags.length === 0
-              ? t("drawer.noTags")
-              : t("drawer.noTagMatch")}
+            {allTags.length === 0 ? t("drawer.noTags") : t("drawer.noTagMatch")}
           </div>
         {/if}
       </div>
@@ -725,7 +734,7 @@
           aria-label={t("common.changeOrder")}
           onclick={toggleSort}
         >
-          <Icon name="sort-lines" size={19} />
+          <Icon name={sortOrder === "az" ? "sort-lines" : "sort-lines-down"} size={19} />
         </button>
         <button
           class="drawer-action"
@@ -760,16 +769,19 @@
         {#if mobileViewMenuOpen}
           <div class="mobile-view-menu">
             <button class:active={drawerView === "files"} onclick={() => selectMobileView("files")}>
-              <Icon name="folder" size={17} /> {t("drawer.files")}
+              <Icon name="folder" size={17} />
+              {t("drawer.files")}
             </button>
             <button
               class:active={drawerView === "search"}
               onclick={() => selectMobileView("search")}
             >
-              <Icon name="search" size={17} /> {t("drawer.search")}
+              <Icon name="search" size={17} />
+              {t("drawer.search")}
             </button>
             <button class:active={drawerView === "tags"} onclick={() => selectMobileView("tags")}>
-              <Icon name="hash" size={17} /> {t("drawer.tags")}
+              <Icon name="hash" size={17} />
+              {t("drawer.tags")}
             </button>
           </div>
         {/if}

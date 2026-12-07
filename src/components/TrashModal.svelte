@@ -86,10 +86,6 @@
     if (!embedded && root && !root.contains(e.target as Node)) onClose();
   }
 
-  function onKeydown(e: KeyboardEvent): void {
-    if (!embedded && e.key === "Escape") onClose();
-  }
-
   onMount(() => {
     void loadTrash();
   });
@@ -100,7 +96,7 @@
   });
 </script>
 
-<svelte:window onmousedown={onDocMousedown} onkeydown={onKeydown} />
+<svelte:window onmousedown={onDocMousedown} />
 
 <div class:modal-overlay={!embedded} class:settings-embedded-host={embedded}>
   <div
@@ -113,7 +109,9 @@
     {#if !embedded}
       <div class="modal-header">
         <h2><Icon name="trash" size={16} /> {t("trash.title", { n: items.length })}</h2>
-        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}>✕</button>
+        <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}
+          ><Icon name="x" size={20} /></button
+        >
       </div>
     {/if}
 
@@ -170,17 +168,27 @@
         <div class="trash-list">
           {#each items as item (item.trash_id)}
             <div class="trash-item">
-              <div class="trash-info">
-                <strong>{item.title}</strong>
-                <span class="trash-meta">
-                  {formatDate(item.deleted_at)} · {(item.size / 1024).toFixed(1)} KB ·
-                  <span class="badge md">
-                    {item.days_remaining === 1
-                      ? t("trash.oneDayLeft")
-                      : t("trash.daysLeft", { n: item.days_remaining })}
-                  </span>
-                </span>
-              </div>
+              <strong class="trash-title">{item.title}</strong>
+              <dl class="trash-details">
+                <div>
+                  <dt><Icon name="calendar" size={16} /> {t("trash.deletedAt")}</dt>
+                  <dd>{formatDate(item.deleted_at)}</dd>
+                </div>
+                <div>
+                  <dt><Icon name="file" size={16} /> {t("trash.size")}</dt>
+                  <dd>{(item.size / 1024).toFixed(1)} KB</dd>
+                </div>
+                <div>
+                  <dt><Icon name="clock" size={16} /> {t("trash.autoDelete")}</dt>
+                  <dd>
+                    <span class="badge md">
+                      {item.days_remaining === 1
+                        ? t("trash.oneDayLeft")
+                        : t("trash.daysLeft", { n: item.days_remaining })}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
               <div class="trash-actions">
                 <button
                   type="button"
@@ -188,7 +196,8 @@
                   title={t("trash.restoreTitle")}
                   onclick={() => void restoreItem(item.trash_id)}
                 >
-                  <Icon name="restore" size={15} /> {t("trash.restore")}
+                  <Icon name="restore" size={18} />
+                  {t("trash.restore")}
                 </button>
                 <button
                   type="button"
@@ -196,7 +205,8 @@
                   title={t("trash.deleteForever")}
                   onclick={() => (pendingDelete = { trashId: item.trash_id, title: item.title })}
                 >
-                  <Icon name="trash" size={15} />
+                  <Icon name="trash" size={18} />
+                  {t("trash.delete")}
                 </button>
               </div>
             </div>

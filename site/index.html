@@ -1,651 +1,1641 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notium — Local-first Markdown notes app for PC, Android and web</title>
-<meta name="description" content="Notium is a local-first Markdown notes app: your notes are .md files on your device, linked together and synced across PC, Android and web.">
-<meta name="robots" content="index, follow, max-image-preview:large">
-<link rel="canonical" href="https://arturomoradev.github.io/Notium/">
-<link rel="alternate" hreflang="en" href="https://arturomoradev.github.io/Notium/">
-<link rel="alternate" hreflang="es" href="https://arturomoradev.github.io/Notium/es/">
-<link rel="alternate" hreflang="x-default" href="https://arturomoradev.github.io/Notium/">
-<script>
-  // First visit: follow the browser language. A choice made with the switcher wins; crawlers are never redirected.
-  (function () {
-    var cur = document.documentElement.lang, want;
-    try { want = localStorage.getItem("notium-lang"); } catch (e) {}
-    if (!want) {
-      if (/bot|crawl|spider|slurp|lighthouse|preview/i.test(navigator.userAgent)) return;
-      want = /^es\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "") ? "es" : "en";
-    }
-    if (want !== cur) location.replace(cur === "en" ? "es/" : "../");
-  })();
-</script>
-<meta name="theme-color" content="#3b3fe0">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Notium">
-<meta property="og:locale" content="en_US">
-<meta property="og:locale:alternate" content="es_ES">
-<meta property="og:url" content="https://arturomoradev.github.io/Notium/">
-<meta property="og:title" content="Notium — Your notes, in your files">
-<meta property="og:description" content="Local-first Markdown notes app with wikilinks, instant search and sync across PC, Android and web. Free and open source.">
-<meta property="og:image" content="https://arturomoradev.github.io/Notium/og-en.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Notium logo with the tagline: Your notes, in your files">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Notium — Your notes, in your files">
-<meta name="twitter:description" content="Local-first Markdown notes app for PC, Android and web.">
-<meta name="twitter:image" content="https://arturomoradev.github.io/Notium/og-en.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Notium",
-  "url": "https://arturomoradev.github.io/Notium/",
-  "image": "https://arturomoradev.github.io/Notium/icon-512.png",
-  "description": "Local-first Markdown notes app: your notes are .md files on your device, linked together and synced across PC, Android and web.",
-  "applicationCategory": "ProductivityApplication",
-  "operatingSystem": "Windows, Android, Web",
-  "softwareVersion": "0.1.3",
-  "inLanguage": "en",
-  "downloadUrl": "https://github.com/arturomoradev/Notium/releases/latest",
-  "sameAs": "https://github.com/arturomoradev/Notium",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
-}
-</script>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='24' fill='%233b3fe0'/%3E%3Cpath d='M168.96 363.52V158.72l174.08 194.56V248.64' fill='none' stroke='%23fff' stroke-width='46' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='343.04' cy='171.33' r='35.84' fill='%237cf5c8'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --brand: #3b3fe0;
-    --brand-2: #5b5ff0;
-    --mint: #7cf5c8;
-    --bg: #f7f7fb;
-    --surface: #ffffff;
-    --surface-2: #eef0f8;
-    --border: #e0e2ee;
-    --text: #15162b;
-    --muted: #5d607a;
-    --code-bg: #f0f1f8;
-    --shadow: 0 30px 60px -20px rgba(30, 32, 90, .25), 0 10px 24px -12px rgba(30, 32, 90, .18);
-    --link: #3b3fe0;
-    --tag-bg: rgba(59, 63, 224, .1);
-    --mint-ink: #0f7a55;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0d0e1c;
-      --surface: #15172b;
-      --surface-2: #1c1f38;
-      --border: #272a48;
-      --text: #e8e9f5;
-      --muted: #9a9dba;
-      --code-bg: #1f2240;
-      --shadow: 0 30px 60px -20px rgba(0, 0, 0, .6), 0 10px 24px -12px rgba(0, 0, 0, .5);
-      --link: #9a9cff;
-      --tag-bg: rgba(124, 245, 200, .12);
-      --mint-ink: #7cf5c8;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #0d0e1c;
-    --surface: #15172b;
-    --surface-2: #1c1f38;
-    --border: #272a48;
-    --text: #e8e9f5;
-    --muted: #9a9dba;
-    --code-bg: #1f2240;
-    --shadow: 0 30px 60px -20px rgba(0, 0, 0, .6), 0 10px 24px -12px rgba(0, 0, 0, .5);
-    --link: #9a9cff;
-    --tag-bg: rgba(124, 245, 200, .12);
-    --mint-ink: #7cf5c8;
-  }
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notium — Local-first Markdown notes app for PC, Android and web</title>
+    <meta
+      name="description"
+      content="Notium is a local-first Markdown notes app: your notes are .md files on your device, linked together and synced across PC, Android and web."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://arturomoradev.github.io/Notium/" />
+    <link rel="alternate" hreflang="en" href="https://arturomoradev.github.io/Notium/" />
+    <link rel="alternate" hreflang="es" href="https://arturomoradev.github.io/Notium/es/" />
+    <link rel="alternate" hreflang="x-default" href="https://arturomoradev.github.io/Notium/" />
+    <script>
+      // First visit: follow the browser language. A choice made with the switcher wins; crawlers are never redirected.
+      (function () {
+        var cur = document.documentElement.lang,
+          want;
+        try {
+          want = localStorage.getItem("notium-lang");
+        } catch (e) {}
+        if (!want) {
+          if (/bot|crawl|spider|slurp|lighthouse|preview/i.test(navigator.userAgent)) return;
+          want = /^es\b/i.test(
+            (navigator.languages && navigator.languages[0]) || navigator.language || "",
+          )
+            ? "es"
+            : "en";
+        }
+        if (want !== cur) location.replace(cur === "en" ? "es/" : "../");
+      })();
+    </script>
+    <meta name="theme-color" content="#3b3fe0" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Notium" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="es_ES" />
+    <meta property="og:url" content="https://arturomoradev.github.io/Notium/" />
+    <meta property="og:title" content="Notium — Your notes, in your files" />
+    <meta
+      property="og:description"
+      content="Local-first Markdown notes app with wikilinks, instant search and sync across PC, Android and web. Free and open source."
+    />
+    <meta property="og:image" content="https://arturomoradev.github.io/Notium/og-en.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Notium logo with the tagline: Your notes, in your files"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Notium — Your notes, in your files" />
+    <meta
+      name="twitter:description"
+      content="Local-first Markdown notes app for PC, Android and web."
+    />
+    <meta name="twitter:image" content="https://arturomoradev.github.io/Notium/og-en.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Notium",
+        "url": "https://arturomoradev.github.io/Notium/",
+        "image": "https://arturomoradev.github.io/Notium/icon-512.png",
+        "description": "Local-first Markdown notes app: your notes are .md files on your device, linked together and synced across PC, Android and web.",
+        "applicationCategory": "ProductivityApplication",
+        "operatingSystem": "Windows, Android, Web",
+        "softwareVersion": "0.1.3",
+        "inLanguage": "en",
+        "downloadUrl": "https://github.com/arturomoradev/Notium/releases/latest",
+        "sameAs": "https://github.com/arturomoradev/Notium",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+      }
+    </script>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='24' fill='%233b3fe0'/%3E%3Cpath d='M168.96 363.52V158.72l174.08 194.56V248.64' fill='none' stroke='%23fff' stroke-width='46' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='343.04' cy='171.33' r='35.84' fill='%237cf5c8'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --brand: #3b3fe0;
+        --brand-2: #5b5ff0;
+        --mint: #7cf5c8;
+        --bg: #f7f7fb;
+        --surface: #ffffff;
+        --surface-2: #eef0f8;
+        --border: #e0e2ee;
+        --text: #15162b;
+        --muted: #5d607a;
+        --code-bg: #f0f1f8;
+        --shadow:
+          0 30px 60px -20px rgba(30, 32, 90, 0.25), 0 10px 24px -12px rgba(30, 32, 90, 0.18);
+        --link: #3b3fe0;
+        --tag-bg: rgba(59, 63, 224, 0.1);
+        --mint-ink: #0f7a55;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #0d0e1c;
+          --surface: #15172b;
+          --surface-2: #1c1f38;
+          --border: #272a48;
+          --text: #e8e9f5;
+          --muted: #9a9dba;
+          --code-bg: #1f2240;
+          --shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6), 0 10px 24px -12px rgba(0, 0, 0, 0.5);
+          --link: #9a9cff;
+          --tag-bg: rgba(124, 245, 200, 0.12);
+          --mint-ink: #7cf5c8;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #0d0e1c;
+        --surface: #15172b;
+        --surface-2: #1c1f38;
+        --border: #272a48;
+        --text: #e8e9f5;
+        --muted: #9a9dba;
+        --code-bg: #1f2240;
+        --shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6), 0 10px 24px -12px rgba(0, 0, 0, 0.5);
+        --link: #9a9cff;
+        --tag-bg: rgba(124, 245, 200, 0.12);
+        --mint-ink: #7cf5c8;
+      }
 
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    overflow-x: hidden;
-  }
-  a { color: inherit; text-decoration: none; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-  @media (max-width: 600px) { .wrap { padding: 0 16px; } }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.6 Inter,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      @media (max-width: 600px) {
+        .wrap {
+          padding: 0 16px;
+        }
+      }
 
-  /* Nav */
-  header.nav {
-    position: sticky; top: 0; z-index: 10;
-    backdrop-filter: blur(12px);
-    background: color-mix(in srgb, var(--bg) 80%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-  }
-  .nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
-  .logo svg { width: 30px; height: 30px; border-radius: 7px; }
-  .nav nav { display: flex; gap: 28px; align-items: center; font-size: 15px; color: var(--muted); }
-  .nav nav a:hover { color: var(--text); }
-  @media (max-width: 720px) { .nav nav .hide-sm { display: none; } }
+      /* Nav */
+      header.nav {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        backdrop-filter: blur(12px);
+        background: color-mix(in srgb, var(--bg) 80%, transparent);
+        border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+      }
+      .nav .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 64px;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        font-size: 18px;
+        letter-spacing: -0.01em;
+      }
+      .logo svg {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+      }
+      .nav nav {
+        display: flex;
+        gap: 28px;
+        align-items: center;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .nav nav a:hover {
+        color: var(--text);
+      }
+      @media (max-width: 720px) {
+        .nav nav .hide-sm {
+          display: none;
+        }
+      }
 
-  .btn {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 12px 20px; border-radius: 10px;
-    font-weight: 600; font-size: 15px;
-    border: 1px solid transparent; cursor: pointer;
-    transition: transform .15s ease, background .15s ease, border-color .15s ease;
-  }
-  .btn:hover { transform: translateY(-1px); }
-  .btn-primary { background: var(--brand); color: #fff; box-shadow: 0 8px 20px -8px rgba(59, 63, 224, .7); }
-  .btn-primary:hover { background: var(--brand-2); }
-  .btn-ghost { border-color: var(--border); background: var(--surface); color: var(--text); }
-  .btn-ghost:hover { border-color: var(--brand); }
-  .btn svg { width: 18px; height: 18px; }
-  .nav .btn { padding: 8px 14px; font-size: 14px; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 20px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 15px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition:
+          transform 0.15s ease,
+          background 0.15s ease,
+          border-color 0.15s ease;
+      }
+      .btn:hover {
+        transform: translateY(-1px);
+      }
+      .btn-primary {
+        background: var(--brand);
+        color: #fff;
+        box-shadow: 0 8px 20px -8px rgba(59, 63, 224, 0.7);
+      }
+      .btn-primary:hover {
+        background: var(--brand-2);
+      }
+      .btn-ghost {
+        border-color: var(--border);
+        background: var(--surface);
+        color: var(--text);
+      }
+      .btn-ghost:hover {
+        border-color: var(--brand);
+      }
+      .btn svg {
+        width: 18px;
+        height: 18px;
+      }
+      .nav .btn {
+        padding: 8px 14px;
+        font-size: 14px;
+      }
 
-  /* Hero */
-  .hero { position: relative; padding: 88px 0 40px; text-align: center; }
-  .hero::before {
-    content: ""; position: absolute; inset: -120px 0 auto 0; height: 620px; z-index: -1;
-    background:
-      radial-gradient(600px 300px at 30% 30%, rgba(59, 63, 224, .22), transparent 70%),
-      radial-gradient(500px 260px at 72% 40%, rgba(124, 245, 200, .18), transparent 70%);
-  }
-  .pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 6px 14px; border-radius: 999px;
-    background: var(--surface); border: 1px solid var(--border);
-    font-size: 13px; color: var(--muted); font-weight: 500;
-  }
-  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 3px rgba(124, 245, 200, .25); }
-  h1 {
-    font-size: clamp(38px, 6.4vw, 68px); line-height: 1.04; letter-spacing: -.035em;
-    margin: 22px auto 18px; max-width: 900px; font-weight: 800;
-  }
-  h1 .grad {
-    background: linear-gradient(100deg, var(--brand) 10%, #6d5cf5 50%, #2fc79a 95%);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  :root[data-theme="dark"] h1 .grad { background-image: linear-gradient(100deg, #8f92ff 10%, #a68af9 50%, var(--mint) 95%); }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) h1 .grad { background-image: linear-gradient(100deg, #8f92ff 10%, #a68af9 50%, var(--mint) 95%); }
-  }
-  .lead { font-size: clamp(17px, 2vw, 20px); color: var(--muted); max-width: 640px; margin: 0 auto 34px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .platforms { margin-top: 22px; font-size: 14px; color: var(--muted); display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
-  .platforms span { display: inline-flex; align-items: center; gap: 6px; }
-  .platforms svg { width: 16px; height: 16px; }
+      /* Hero */
+      .hero {
+        position: relative;
+        padding: 88px 0 40px;
+        text-align: center;
+      }
+      .hero::before {
+        content: "";
+        position: absolute;
+        inset: -120px 0 auto 0;
+        height: 620px;
+        z-index: -1;
+        background:
+          radial-gradient(600px 300px at 30% 30%, rgba(59, 63, 224, 0.22), transparent 70%),
+          radial-gradient(500px 260px at 72% 40%, rgba(124, 245, 200, 0.18), transparent 70%);
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .pill .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--mint);
+        box-shadow: 0 0 0 3px rgba(124, 245, 200, 0.25);
+      }
+      h1 {
+        font-size: clamp(38px, 6.4vw, 68px);
+        line-height: 1.04;
+        letter-spacing: -0.035em;
+        margin: 22px auto 18px;
+        max-width: 900px;
+        font-weight: 800;
+      }
+      h1 .grad {
+        background: linear-gradient(100deg, var(--brand) 10%, #6d5cf5 50%, #2fc79a 95%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      :root[data-theme="dark"] h1 .grad {
+        background-image: linear-gradient(100deg, #8f92ff 10%, #a68af9 50%, var(--mint) 95%);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) h1 .grad {
+          background-image: linear-gradient(100deg, #8f92ff 10%, #a68af9 50%, var(--mint) 95%);
+        }
+      }
+      .lead {
+        font-size: clamp(17px, 2vw, 20px);
+        color: var(--muted);
+        max-width: 640px;
+        margin: 0 auto 34px;
+      }
+      .cta {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .platforms {
+        margin-top: 22px;
+        font-size: 14px;
+        color: var(--muted);
+        display: flex;
+        gap: 18px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .platforms span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .platforms svg {
+        width: 16px;
+        height: 16px;
+      }
 
-  /* App mockup */
-  .mock-wrap { margin: 56px auto 0; max-width: 1000px; perspective: 1600px; }
-  .mock {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-    box-shadow: var(--shadow); overflow: hidden; text-align: left;
-    display: grid; grid-template-columns: 220px 1fr 230px;
-    min-height: 420px;
-  }
-  .mock-bar {
-    grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
-    padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-2);
-    font-size: 12px; color: var(--muted);
-  }
-  .mock-bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--border); display: inline-block; }
-  .mock-bar .title { margin-left: 12px; }
-  .mock-bar .sync { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--mint-ink); font-weight: 500; }
-  .mock-bar .sync svg { width: 14px; height: 14px; }
-  .side { border-right: 1px solid var(--border); padding: 14px 10px; font-size: 13px; color: var(--muted); }
-  [hidden] { display: none !important; }
-  .side .lbl, .right .lbl { display: block; margin: 0 0 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--muted); opacity: .8; }
-  .tree div { padding: 5px 8px; border-radius: 6px; display: flex; gap: 8px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tree div.on { background: var(--tag-bg); color: var(--text); font-weight: 500; }
-  .tree .ind { padding-left: 24px; }
-  .tree svg { width: 14px; height: 14px; flex: none; opacity: .7; }
-  .editor { padding: 28px 36px; font-size: 15px; line-height: 1.7; }
-  .editor .nt { font-weight: 700; line-height: 1.2; font-size: 26px; margin: 0 0 6px; letter-spacing: -.02em; }
-  .editor .meta { font: 12px/1.6 "JetBrains Mono", monospace; color: var(--muted); margin-bottom: 18px; }
-  .editor p { margin: 0 0 12px; }
-  .wl { color: var(--link); font-weight: 500; border-bottom: 1px dashed color-mix(in srgb, var(--link) 50%, transparent); }
-  .tag { background: var(--tag-bg); color: var(--mint-ink); padding: 1px 7px; border-radius: 6px; font-size: 13px; font-weight: 500; }
-  .raw { font-family: "JetBrains Mono", monospace; font-size: 13.5px; color: var(--muted); }
-  .raw b { color: var(--text); font-weight: 600; }
-  .cursor { display: inline-block; width: 2px; height: 1.1em; background: var(--brand); vertical-align: -3px; animation: blink 1.1s steps(1) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
-  .task { display: flex; gap: 10px; align-items: center; margin: 4px 0; }
-  .box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--muted); flex: none; display: grid; place-items: center; }
-  .box.done { background: var(--brand); border-color: var(--brand); }
-  .box.done::after { content: ""; width: 8px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
-  .task.done span { text-decoration: line-through; color: var(--muted); }
-  .callout { margin-top: 14px; border-left: 3px solid var(--brand); background: var(--tag-bg); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14px; }
-  .callout strong { color: var(--link); }
-  .right { border-left: 1px solid var(--border); padding: 14px 12px; font-size: 13px; }
-  .bl { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); margin-bottom: 8px; }
-  .bl b { display: block; font-weight: 600; font-size: 13px; }
-  .bl span { color: var(--muted); font-size: 12px; }
-  .graph { margin-top: 14px; }
-  .graph svg { width: 100%; height: auto; }
-  @media (max-width: 900px) {
-    .mock { grid-template-columns: 1fr; }
-    .side, .right { display: none; }
-    .editor { padding: 22px 20px; }
-  }
+      /* App mockup */
+      .mock-wrap {
+        margin: 56px auto 0;
+        max-width: 1000px;
+        perspective: 1600px;
+      }
+      .mock {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        text-align: left;
+        display: grid;
+        grid-template-columns: 220px 1fr 230px;
+        min-height: 420px;
+      }
+      .mock-bar {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface-2);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .mock-bar i {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--border);
+        display: inline-block;
+      }
+      .mock-bar .title {
+        margin-left: 12px;
+      }
+      .mock-bar .sync {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--mint-ink);
+        font-weight: 500;
+      }
+      .mock-bar .sync svg {
+        width: 14px;
+        height: 14px;
+      }
+      .side {
+        border-right: 1px solid var(--border);
+        padding: 14px 10px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .side .lbl,
+      .right .lbl {
+        display: block;
+        margin: 0 0 8px 6px;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-weight: 600;
+        color: var(--muted);
+        opacity: 0.8;
+      }
+      .tree div {
+        padding: 5px 8px;
+        border-radius: 6px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tree div.on {
+        background: var(--tag-bg);
+        color: var(--text);
+        font-weight: 500;
+      }
+      .tree .ind {
+        padding-left: 24px;
+      }
+      .tree svg {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        opacity: 0.7;
+      }
+      .editor {
+        padding: 28px 36px;
+        font-size: 15px;
+        line-height: 1.7;
+      }
+      .editor .nt {
+        font-weight: 700;
+        line-height: 1.2;
+        font-size: 26px;
+        margin: 0 0 6px;
+        letter-spacing: -0.02em;
+      }
+      .editor .meta {
+        font:
+          12px/1.6 "JetBrains Mono",
+          monospace;
+        color: var(--muted);
+        margin-bottom: 18px;
+      }
+      .editor p {
+        margin: 0 0 12px;
+      }
+      .wl {
+        color: var(--link);
+        font-weight: 500;
+        border-bottom: 1px dashed color-mix(in srgb, var(--link) 50%, transparent);
+      }
+      .tag {
+        background: var(--tag-bg);
+        color: var(--mint-ink);
+        padding: 1px 7px;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .raw {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .raw b {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .cursor {
+        display: inline-block;
+        width: 2px;
+        height: 1.1em;
+        background: var(--brand);
+        vertical-align: -3px;
+        animation: blink 1.1s steps(1) infinite;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+      .task {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin: 4px 0;
+      }
+      .box {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border: 1.5px solid var(--muted);
+        flex: none;
+        display: grid;
+        place-items: center;
+      }
+      .box.done {
+        background: var(--brand);
+        border-color: var(--brand);
+      }
+      .box.done::after {
+        content: "";
+        width: 8px;
+        height: 4px;
+        border: 2px solid #fff;
+        border-top: 0;
+        border-right: 0;
+        transform: rotate(-45deg) translate(1px, -1px);
+      }
+      .task.done span {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+      .callout {
+        margin-top: 14px;
+        border-left: 3px solid var(--brand);
+        background: var(--tag-bg);
+        padding: 10px 14px;
+        border-radius: 0 8px 8px 0;
+        font-size: 14px;
+      }
+      .callout strong {
+        color: var(--link);
+      }
+      .right {
+        border-left: 1px solid var(--border);
+        padding: 14px 12px;
+        font-size: 13px;
+      }
+      .bl {
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--surface-2);
+        margin-bottom: 8px;
+      }
+      .bl b {
+        display: block;
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .bl span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .graph {
+        margin-top: 14px;
+      }
+      .graph svg {
+        width: 100%;
+        height: auto;
+      }
+      @media (max-width: 900px) {
+        .mock {
+          grid-template-columns: 1fr;
+        }
+        .side,
+        .right {
+          display: none;
+        }
+        .editor {
+          padding: 22px 20px;
+        }
+      }
 
-  /* Sections */
-  section { padding: 96px 0; }
-  .eyebrow { color: var(--brand); font-weight: 600; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
-  :root[data-theme="dark"] .eyebrow { color: var(--mint); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .eyebrow { color: var(--mint); } }
-  h2.s { font-size: clamp(30px, 4vw, 44px); letter-spacing: -.03em; line-height: 1.1; margin: 10px 0 14px; }
-  .sub { color: var(--muted); font-size: 18px; max-width: 620px; margin: 0; }
-  .center { text-align: center; }
-  .center .sub { margin: 0 auto; }
+      /* Sections */
+      section {
+        padding: 96px 0;
+      }
+      .eyebrow {
+        color: var(--brand);
+        font-weight: 600;
+        font-size: 14px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      :root[data-theme="dark"] .eyebrow {
+        color: var(--mint);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .eyebrow {
+          color: var(--mint);
+        }
+      }
+      h2.s {
+        font-size: clamp(30px, 4vw, 44px);
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+        margin: 10px 0 14px;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 18px;
+        max-width: 620px;
+        margin: 0;
+      }
+      .center {
+        text-align: center;
+      }
+      .center .sub {
+        margin: 0 auto;
+      }
 
-  .grid { display: grid; gap: 18px; grid-template-columns: repeat(3, 1fr); margin-top: 48px; }
-  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
-  .card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px;
-    transition: border-color .2s ease, transform .2s ease;
-  }
-  .card:hover { border-color: color-mix(in srgb, var(--brand) 50%, var(--border)); transform: translateY(-2px); }
-  .ic {
-    width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 16px;
-    background: var(--tag-bg); color: var(--brand);
-  }
-  :root[data-theme="dark"] .ic { color: var(--mint); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ic { color: var(--mint); } }
-  .ic svg { width: 22px; height: 22px; }
-  .card h3 { margin: 0 0 6px; font-size: 18px; letter-spacing: -.01em; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+      .grid {
+        display: grid;
+        gap: 18px;
+        grid-template-columns: repeat(3, 1fr);
+        margin-top: 48px;
+      }
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 600px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 24px;
+        transition:
+          border-color 0.2s ease,
+          transform 0.2s ease;
+      }
+      .card:hover {
+        border-color: color-mix(in srgb, var(--brand) 50%, var(--border));
+        transform: translateY(-2px);
+      }
+      .ic {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        margin-bottom: 16px;
+        background: var(--tag-bg);
+        color: var(--brand);
+      }
+      :root[data-theme="dark"] .ic {
+        color: var(--mint);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .ic {
+          color: var(--mint);
+        }
+      }
+      .ic svg {
+        width: 22px;
+        height: 22px;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 18px;
+        letter-spacing: -0.01em;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
 
-  /* Local-first band */
-  .band { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; }
-  @media (max-width: 900px) { .split { grid-template-columns: 1fr; gap: 36px; } }
-  .checks { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 14px; }
-  .checks li { display: flex; gap: 12px; align-items: flex-start; }
-  .checks li svg { width: 20px; height: 20px; flex: none; margin-top: 3px; color: var(--mint-ink); }
-  .file {
-    background: var(--code-bg); border: 1px solid var(--border); border-radius: 12px;
-    font: 13.5px/1.75 "JetBrains Mono", ui-monospace, monospace; padding: 20px 22px; overflow-x: auto;
-  }
-  .file .fn { color: var(--muted); font-size: 12px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
-  .file .k { color: #8a5cf5; }
-  .file .s { color: var(--mint-ink); }
-  .file .h { color: var(--link); font-weight: 600; }
-  .file .c { color: var(--muted); }
+      /* Local-first band */
+      .band {
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+      }
+      .split {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 56px;
+        align-items: center;
+      }
+      @media (max-width: 900px) {
+        .split {
+          grid-template-columns: 1fr;
+          gap: 36px;
+        }
+      }
+      .checks {
+        list-style: none;
+        padding: 0;
+        margin: 26px 0 0;
+        display: grid;
+        gap: 14px;
+      }
+      .checks li {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      .checks li svg {
+        width: 20px;
+        height: 20px;
+        flex: none;
+        margin-top: 3px;
+        color: var(--mint-ink);
+      }
+      .file {
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        font:
+          13.5px/1.75 "JetBrains Mono",
+          ui-monospace,
+          monospace;
+        padding: 20px 22px;
+        overflow-x: auto;
+      }
+      .file .fn {
+        color: var(--muted);
+        font-size: 12px;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .file .k {
+        color: #8a5cf5;
+      }
+      .file .s {
+        color: var(--mint-ink);
+      }
+      .file .h {
+        color: var(--link);
+        font-weight: 600;
+      }
+      .file .c {
+        color: var(--muted);
+      }
 
-  /* Sync diagram */
-  .devices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 48px; position: relative; }
-  @media (max-width: 700px) { .devices { grid-template-columns: 1fr; } }
-  .dev { text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px 18px; }
-  .dev svg { width: 36px; height: 36px; color: var(--brand); margin-bottom: 10px; }
-  :root[data-theme="dark"] .dev svg { color: var(--mint); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dev svg { color: var(--mint); } }
-  .dev h3 { margin: 0 0 4px; font-size: 17px; }
-  .dev p { margin: 0; color: var(--muted); font-size: 14px; }
-  .syncnote { text-align: center; margin-top: 22px; color: var(--muted); font-size: 14px; }
+      /* Sync diagram */
+      .devices {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-top: 48px;
+        position: relative;
+      }
+      @media (max-width: 700px) {
+        .devices {
+          grid-template-columns: 1fr;
+        }
+      }
+      .dev {
+        text-align: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 28px 18px;
+      }
+      .dev svg {
+        width: 36px;
+        height: 36px;
+        color: var(--brand);
+        margin-bottom: 10px;
+      }
+      :root[data-theme="dark"] .dev svg {
+        color: var(--mint);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .dev svg {
+          color: var(--mint);
+        }
+      }
+      .dev h3 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      .dev p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .syncnote {
+        text-align: center;
+        margin-top: 22px;
+        color: var(--muted);
+        font-size: 14px;
+      }
 
-  /* Roadmap */
-  .road { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 48px; }
-  @media (max-width: 900px) { .road { grid-template-columns: 1fr; } }
-  .phase { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
-  .phase .st { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; display: inline-block; margin-bottom: 12px; }
-  .st.ok { background: rgba(124, 245, 200, .18); color: var(--mint-ink); }
-  .st.next { background: rgba(59, 63, 224, .12); color: var(--link); }
-  .phase h3 { margin: 0 0 10px; font-size: 18px; }
-  .phase ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
-  .phase li { margin: 4px 0; }
+      /* Roadmap */
+      .road {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-top: 48px;
+      }
+      @media (max-width: 900px) {
+        .road {
+          grid-template-columns: 1fr;
+        }
+      }
+      .phase {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 24px;
+      }
+      .phase .st {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 999px;
+        display: inline-block;
+        margin-bottom: 12px;
+      }
+      .st.ok {
+        background: rgba(124, 245, 200, 0.18);
+        color: var(--mint-ink);
+      }
+      .st.next {
+        background: rgba(59, 63, 224, 0.12);
+        color: var(--link);
+      }
+      .phase h3 {
+        margin: 0 0 10px;
+        font-size: 18px;
+      }
+      .phase ul {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .phase li {
+        margin: 4px 0;
+      }
 
-  /* Final CTA */
-  .final {
-    margin: 0 auto; max-width: 1072px; border-radius: 20px; padding: 64px 28px; text-align: center; color: #fff;
-    background: radial-gradient(500px 240px at 85% 10%, rgba(124, 245, 200, .35), transparent 70%), linear-gradient(135deg, #3b3fe0, #2a2db0);
-  }
-  .final h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.03em; margin: 0 0 12px; }
-  .final p { margin: 0 auto 28px; opacity: .85; max-width: 520px; font-size: 18px; }
-  .final .btn-primary { background: #fff; color: #2a2db0; box-shadow: none; }
-  .final .btn-ghost { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .4); }
+      /* Final CTA */
+      .final {
+        margin: 0 auto;
+        max-width: 1072px;
+        border-radius: 20px;
+        padding: 64px 28px;
+        text-align: center;
+        color: #fff;
+        background:
+          radial-gradient(500px 240px at 85% 10%, rgba(124, 245, 200, 0.35), transparent 70%),
+          linear-gradient(135deg, #3b3fe0, #2a2db0);
+      }
+      .final h2 {
+        font-size: clamp(28px, 4vw, 40px);
+        letter-spacing: -0.03em;
+        margin: 0 0 12px;
+      }
+      .final p {
+        margin: 0 auto 28px;
+        opacity: 0.85;
+        max-width: 520px;
+        font-size: 18px;
+      }
+      .final .btn-primary {
+        background: #fff;
+        color: #2a2db0;
+        box-shadow: none;
+      }
+      .final .btn-ghost {
+        background: transparent;
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.4);
+      }
 
-  .pre { margin-top: 24px; background: var(--surface); border: 1px dashed color-mix(in srgb, #e0a100 60%, var(--border)); border-radius: 18px; padding: 28px; }
-  .pre-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-  .pre h3 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
-  .pre-date { color: var(--muted); font-size: 14px; }
-  .pre p { margin: 0 0 18px; color: var(--muted); max-width: 720px; }
-  .st.beta { background: rgba(224, 161, 0, .16); color: #9a6a00; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
-  :root[data-theme="dark"] .st.beta { color: #f5c451; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .st.beta { color: #f5c451; } }
-  .pre-cta { justify-content: flex-start; align-items: center; }
-  .pre-notes { color: var(--link); font-weight: 500; font-size: 15px; }
-  .pre-notes:hover { text-decoration: underline; }
+      .pre {
+        margin-top: 24px;
+        background: var(--surface);
+        border: 1px dashed color-mix(in srgb, #e0a100 60%, var(--border));
+        border-radius: 18px;
+        padding: 28px;
+      }
+      .pre-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .pre h3 {
+        margin: 0;
+        font-size: 19px;
+        letter-spacing: -0.01em;
+      }
+      .pre-date {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .pre p {
+        margin: 0 0 18px;
+        color: var(--muted);
+        max-width: 720px;
+      }
+      .st.beta {
+        background: rgba(224, 161, 0, 0.16);
+        color: #9a6a00;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 999px;
+      }
+      :root[data-theme="dark"] .st.beta {
+        color: #f5c451;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) .st.beta {
+          color: #f5c451;
+        }
+      }
+      .pre-cta {
+        justify-content: flex-start;
+        align-items: center;
+      }
+      .pre-notes {
+        color: var(--link);
+        font-weight: 500;
+        font-size: 15px;
+      }
+      .pre-notes:hover {
+        text-decoration: underline;
+      }
 
-  .lang { font-size: 14px; font-weight: 600; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
-  .lang:hover { border-color: var(--brand); }
+      .lang {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 10px;
+      }
+      .lang:hover {
+        border-color: var(--brand);
+      }
 
-  footer { padding: 40px 0 48px; color: var(--muted); font-size: 14px; }
-  footer .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .theme-toggle { background: var(--surface); border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+      footer {
+        padding: 40px 0 48px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      footer .wrap {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .theme-toggle {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--muted);
+        border-radius: 8px;
+        padding: 6px 10px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 13px;
+      }
 
-  @media (prefers-reduced-motion: reduce) {
-    * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  }
-</style>
-</head>
-<body>
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="logo" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="24" fill="#3b3fe0" />
+          <path
+            d="M168.96 363.52V158.72l174.08 194.56V248.64"
+            fill="none"
+            stroke="#fff"
+            stroke-width="46.08"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle cx="343.04" cy="171.33" r="35.84" fill="#7cf5c8" />
+        </symbol>
+      </defs>
+    </svg>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <symbol id="logo" viewBox="0 0 512 512">
-      <rect width="512" height="512" rx="24" fill="#3b3fe0"/>
-      <path d="M168.96 363.52V158.72l174.08 194.56V248.64" fill="none" stroke="#fff" stroke-width="46.08" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="343.04" cy="171.33" r="35.84" fill="#7cf5c8"/>
-    </symbol>
-  </defs>
-</svg>
-
-<header class="nav">
-  <div class="wrap">
-    <a class="logo" href="#"><svg><use href="#logo"/></svg>Notium</a>
-    <nav>
-      <a class="hide-sm" href="#features">Features</a>
-      <a class="hide-sm" href="#local-first">Local-first</a>
-      <a class="hide-sm" href="#roadmap">Roadmap</a>
-      <a class="lang" href="es/" hreflang="es" lang="es" data-lang="es" title="Ver en español">ES</a>
-      <a class="btn btn-primary" href="#download">Download</a>
-    </nav>
-  </div>
-</header>
-
-<main>
-  <div class="hero">
-    <div class="wrap">
-      <span class="pill"><span class="dot"></span>Phase 1.5 complete · v0.1</span>
-      <h1>Your notes, <span class="grad">in your files</span>.<br>On all your devices.</h1>
-      <p class="lead">Notium is a fast, local-first Markdown notes app. Write, connect ideas with <code>[[wikilinks]]</code> and sync across PC, Android and the web without handing your notes to anyone.</p>
-      <div class="cta">
-        <a class="btn btn-primary" href="#download">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-          Download Notium
-        </a>
-        <a class="btn btn-ghost" href="#features">See features</a>
+    <header class="nav">
+      <div class="wrap">
+        <a class="logo" href="#"
+          ><svg><use href="#logo" /></svg>Notium</a
+        >
+        <nav>
+          <a class="hide-sm" href="#features">Features</a>
+          <a class="hide-sm" href="#local-first">Local-first</a>
+          <a class="hide-sm" href="#roadmap">Roadmap</a>
+          <a class="lang" href="es/" hreflang="es" lang="es" data-lang="es" title="Ver en español"
+            >ES</a
+          >
+          <a class="btn btn-primary" href="#download">Download</a>
+        </nav>
       </div>
-      <div class="platforms">
-        <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></svg>Windows</span>
-        <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.87-.5l-1.86 3.22a11.4 11.4 0 0 0-9.42 0L5.43 5.8a.5.5 0 1 0-.87.5L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>Android</span>
-        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Web</span>
-      </div>
+    </header>
 
-      <div class="mock-wrap" aria-hidden="true">
-        <div class="mock">
-          <div class="mock-bar">
-            <i></i><i></i><i></i>
-            <span class="title">My vault / Projects / Product ideas.md</span>
-            <span class="sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 1 0 6 16.9"/><path d="m9 15 2 2 4-4"/></svg>Synced</span>
-          </div>
-          <div class="side">
-            <div class="lbl">Files</div>
-            <div class="tree">
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Projects</div>
-              <div class="ind on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Product ideas</div>
-              <div class="ind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Roadmap Q1</div>
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Journal</div>
-              <div class="ind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>2026-11-23</div>
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Reading</div>
-              <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>Inbox</div>
-            </div>
-          </div>
-          <div class="editor">
-            <div class="nt">Product ideas</div>
-            <div class="meta">tags: [product, ideas] · edited 2 min ago</div>
-            <p>Connect this to the <span class="wl">Roadmap Q1</span> and review the <span class="wl">User interviews</span> notes. <span class="tag">#product</span></p>
-            <p class="raw">Syntax hides as you type: <b>**it only**</b> shows on the active line<span class="cursor"></span></p>
-            <div class="task done"><span class="box done"></span><span>Live preview editor prototype</span></div>
-            <div class="task done"><span class="box done"></span><span>Sync between PC and phone</span></div>
-            <div class="task"><span class="box"></span><span>Link graph view</span></div>
-            <div class="callout"><strong>💡 Idea</strong> — Semantic search across the whole vault.</div>
-          </div>
-          <div class="right">
-            <div class="lbl">Backlinks · 3</div>
-            <div class="bl"><b>Roadmap Q1</b><span>…prioritize the <u>Product ideas</u>…</span></div>
-            <div class="bl"><b>2026-11-23</b><span>…reviewed [[Product ideas]]…</span></div>
-            <div class="bl"><b>Team meeting</b><span>…see Product ideas…</span></div>
-            <div class="graph">
-              <svg viewBox="0 0 200 110">
-                <g stroke="currentColor" stroke-opacity=".25" stroke-width="1.2" style="color:var(--muted)">
-                  <line x1="100" y1="55" x2="40" y2="25"/><line x1="100" y1="55" x2="160" y2="22"/>
-                  <line x1="100" y1="55" x2="50" y2="90"/><line x1="100" y1="55" x2="155" y2="88"/>
-                  <line x1="40" y1="25" x2="50" y2="90"/><line x1="160" y1="22" x2="185" y2="55"/>
-                </g>
-                <circle cx="100" cy="55" r="8" fill="#3b3fe0"/>
-                <circle cx="40" cy="25" r="5" fill="#7cf5c8"/><circle cx="160" cy="22" r="5" fill="#7cf5c8"/>
-                <circle cx="50" cy="90" r="5" fill="#8a5cf5"/><circle cx="155" cy="88" r="5" fill="#8a5cf5"/>
-                <circle cx="185" cy="55" r="4" fill="#7cf5c8" fill-opacity=".6"/>
+    <main>
+      <div class="hero">
+        <div class="wrap">
+          <span class="pill"><span class="dot"></span>Phase 1.5 complete · v0.1</span>
+          <h1>Your notes, <span class="grad">in your files</span>.<br />On all your devices.</h1>
+          <p class="lead">
+            Notium is a fast, local-first Markdown notes app. Write, connect ideas with
+            <code>[[wikilinks]]</code> and sync across PC, Android and the web without handing your
+            notes to anyone.
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary" href="#download">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14" />
               </svg>
+              Download Notium
+            </a>
+            <a class="btn btn-ghost" href="#features">See features</a>
+          </div>
+          <div class="platforms">
+            <span
+              ><svg viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"
+                /></svg
+              >Windows</span
+            >
+            <span
+              ><svg viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.87-.5l-1.86 3.22a11.4 11.4 0 0 0-9.42 0L5.43 5.8a.5.5 0 1 0-.87.5L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"
+                /></svg
+              >Android</span
+            >
+            <span
+              ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg
+              >Web</span
+            >
+          </div>
+
+          <div class="mock-wrap" aria-hidden="true">
+            <div class="mock">
+              <div class="mock-bar">
+                <i></i><i></i><i></i>
+                <span class="title">My vault / Projects / Product ideas.md</span>
+                <span class="sync"
+                  ><svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A6 6 0 1 0 6 16.9" />
+                    <path d="m9 15 2 2 4-4" /></svg
+                  >Synced</span
+                >
+              </div>
+              <div class="side">
+                <div class="lbl">Files</div>
+                <div class="tree">
+                  <div>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path
+                        d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                      /></svg
+                    >Projects
+                  </div>
+                  <div class="ind on">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                      <path d="M14 3v6h6" /></svg
+                    >Product ideas
+                  </div>
+                  <div class="ind">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                      <path d="M14 3v6h6" /></svg
+                    >Roadmap Q1
+                  </div>
+                  <div>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path
+                        d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                      /></svg
+                    >Journal
+                  </div>
+                  <div class="ind">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                      <path d="M14 3v6h6" /></svg
+                    >2026-11-23
+                  </div>
+                  <div>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path
+                        d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                      /></svg
+                    >Reading
+                  </div>
+                  <div>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                      <path d="M14 3v6h6" /></svg
+                    >Inbox
+                  </div>
+                </div>
+              </div>
+              <div class="editor">
+                <div class="nt">Product ideas</div>
+                <div class="meta">tags: [product, ideas] · edited 2 min ago</div>
+                <p>
+                  Connect this to the <span class="wl">Roadmap Q1</span> and review the
+                  <span class="wl">User interviews</span> notes. <span class="tag">#product</span>
+                </p>
+                <p class="raw">
+                  Syntax hides as you type: <b>**it only**</b> shows on the active line<span
+                    class="cursor"
+                  ></span>
+                </p>
+                <div class="task done">
+                  <span class="box done"></span><span>Live preview editor prototype</span>
+                </div>
+                <div class="task done">
+                  <span class="box done"></span><span>Sync between PC and phone</span>
+                </div>
+                <div class="task"><span class="box"></span><span>Link graph view</span></div>
+                <div class="callout">
+                  <strong>💡 Idea</strong> — Semantic search across the whole vault.
+                </div>
+              </div>
+              <div class="right">
+                <div class="lbl">Backlinks · 3</div>
+                <div class="bl">
+                  <b>Roadmap Q1</b><span>…prioritize the <u>Product ideas</u>…</span>
+                </div>
+                <div class="bl"><b>2026-11-23</b><span>…reviewed [[Product ideas]]…</span></div>
+                <div class="bl"><b>Team meeting</b><span>…see Product ideas…</span></div>
+                <div class="graph">
+                  <svg viewBox="0 0 200 110">
+                    <g
+                      stroke="currentColor"
+                      stroke-opacity=".25"
+                      stroke-width="1.2"
+                      style="color: var(--muted)"
+                    >
+                      <line x1="100" y1="55" x2="40" y2="25" />
+                      <line x1="100" y1="55" x2="160" y2="22" />
+                      <line x1="100" y1="55" x2="50" y2="90" />
+                      <line x1="100" y1="55" x2="155" y2="88" />
+                      <line x1="40" y1="25" x2="50" y2="90" />
+                      <line x1="160" y1="22" x2="185" y2="55" />
+                    </g>
+                    <circle cx="100" cy="55" r="8" fill="#3b3fe0" />
+                    <circle cx="40" cy="25" r="5" fill="#7cf5c8" />
+                    <circle cx="160" cy="22" r="5" fill="#7cf5c8" />
+                    <circle cx="50" cy="90" r="5" fill="#8a5cf5" />
+                    <circle cx="155" cy="88" r="5" fill="#8a5cf5" />
+                    <circle cx="185" cy="55" r="4" fill="#7cf5c8" fill-opacity=".6" />
+                  </svg>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <section id="features">
-    <div class="wrap">
-      <div class="center">
-        <div class="eyebrow">Features</div>
-        <h2 class="s">Everything you need to think in writing</h2>
-        <p class="sub">A real Markdown editor with the power of a linked-notes system, minus the friction.</p>
-      </div>
-      <div class="grid">
-        <div class="card">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></div>
-          <h3>Live preview</h3>
-          <p>Markdown is formatted as you type, and the syntax only shows where your cursor is. Source and reading modes are there too.</p>
+      <section id="features">
+        <div class="wrap">
+          <div class="center">
+            <div class="eyebrow">Features</div>
+            <h2 class="s">Everything you need to think in writing</h2>
+            <p class="sub">
+              A real Markdown editor with the power of a linked-notes system, minus the friction.
+            </p>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <div class="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+                </svg>
+              </div>
+              <h3>Live preview</h3>
+              <p>
+                Markdown is formatted as you type, and the syntax only shows where your cursor is.
+                Source and reading modes are there too.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+                  <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+                </svg>
+              </div>
+              <h3>Linked notes</h3>
+              <p>
+                <code>[[Wikilinks]]</code> with autocomplete, heading links,
+                <code>![[Note]]</code> embeds, backlinks and unlinked mentions.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+              </div>
+              <h3>Instant search</h3>
+              <p>
+                Full-text index in SQLite. Open the palette with <kbd>Ctrl</kbd>+<kbd>K</kbd> and
+                find any note instantly.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M4 7V4h16v3M9 20h6M12 4v16" />
+                </svg>
+              </div>
+              <h3>Rich Markdown</h3>
+              <p>
+                Tables, tasks, callouts, code blocks, LaTeX math and Mermaid diagrams, with a
+                formatting toolbar on desktop and mobile.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-5-5L5 21" />
+                </svg>
+              </div>
+              <h3>Attachments</h3>
+              <p>
+                Images and files with automatic WebP compression, an attachment browser and orphan
+                detection.
+              </p>
+            </div>
+            <div class="card">
+              <div class="ic">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+                </svg>
+              </div>
+              <h3>Trash and multiple vaults</h3>
+              <p>
+                A 30-day trash shared across devices, multiple vaults, import and export, and link
+                repair on rename.
+              </p>
+            </div>
+          </div>
         </div>
-        <div class="card">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
-          <h3>Linked notes</h3>
-          <p><code>[[Wikilinks]]</code> with autocomplete, heading links, <code>![[Note]]</code> embeds, backlinks and unlinked mentions.</p>
-        </div>
-        <div class="card">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
-          <h3>Instant search</h3>
-          <p>Full-text index in SQLite. Open the palette with <kbd>Ctrl</kbd>+<kbd>K</kbd> and find any note instantly.</p>
-        </div>
-        <div class="card">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
-          <h3>Rich Markdown</h3>
-          <p>Tables, tasks, callouts, code blocks, LaTeX math and Mermaid diagrams, with a formatting toolbar on desktop and mobile.</p>
-        </div>
-        <div class="card">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg></div>
-          <h3>Attachments</h3>
-          <p>Images and files with automatic WebP compression, an attachment browser and orphan detection.</p>
-        </div>
-        <div class="card">
-          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></div>
-          <h3>Trash and multiple vaults</h3>
-          <p>A 30-day trash shared across devices, multiple vaults, import and export, and link repair on rename.</p>
-        </div>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <section id="local-first" class="band">
-    <div class="wrap split">
-      <div>
-        <div class="eyebrow">Local-first</div>
-        <h2 class="s">Your notes are yours. Literally.</h2>
-        <p class="sub">Every note is a <code>.md</code> file on your device. Open it in any editor, back it up however you like and take it with you whenever you want.</p>
-        <ul class="checks">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Works offline.</strong> The app never needs the internet; the cloud is optional.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Open format.</strong> Standard Markdown with YAML front matter. No proprietary formats.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Genuinely fast.</strong> A Rust core and a lightweight Tauri + Svelte interface.</span></li>
-        </ul>
-      </div>
-      <div class="file" aria-label="Example Markdown note">
-        <div class="fn">📄 Product ideas.md</div>
-<span class="c">---</span><br>
-<span class="k">tags</span>: [<span class="s">product</span>, <span class="s">ideas</span>]<br>
-<span class="k">created</span>: <span class="s">2026-11-23</span><br>
-<span class="c">---</span><br><br>
-<span class="h"># Product ideas</span><br><br>
-Connect to [[<span class="s">Roadmap Q1</span>]] #product<br><br>
-- [x] Live preview editor<br>
-- [ ] Link graph view<br><br>
-&gt; [!<span class="k">tip</span>] Idea<br>
-&gt; Semantic search across the vault.
-      </div>
-    </div>
-  </section>
+      <section id="local-first" class="band">
+        <div class="wrap split">
+          <div>
+            <div class="eyebrow">Local-first</div>
+            <h2 class="s">Your notes are yours. Literally.</h2>
+            <p class="sub">
+              Every note is a <code>.md</code> file on your device. Open it in any editor, back it
+              up however you like and take it with you whenever you want.
+            </p>
+            <ul class="checks">
+              <li>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M20 6 9 17l-5-5" /></svg
+                ><span
+                  ><strong>Works offline.</strong> The app never needs the internet; the cloud is
+                  optional.</span
+                >
+              </li>
+              <li>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M20 6 9 17l-5-5" /></svg
+                ><span
+                  ><strong>Open format.</strong> Standard Markdown with YAML front matter. No
+                  proprietary formats.</span
+                >
+              </li>
+              <li>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M20 6 9 17l-5-5" /></svg
+                ><span
+                  ><strong>Genuinely fast.</strong> A Rust core and a lightweight Tauri + Svelte
+                  interface.</span
+                >
+              </li>
+            </ul>
+          </div>
+          <div class="file" aria-label="Example Markdown note">
+            <div class="fn">📄 Product ideas.md</div>
+            <span class="c">---</span><br />
+            <span class="k">tags</span>: [<span class="s">product</span>,
+            <span class="s">ideas</span>]<br />
+            <span class="k">created</span>: <span class="s">2026-11-23</span><br />
+            <span class="c">---</span><br /><br />
+            <span class="h"># Product ideas</span><br /><br />
+            Connect to [[<span class="s">Roadmap Q1</span>]] #product<br /><br />
+            - [x] Live preview editor<br />
+            - [ ] Link graph view<br /><br />
+            &gt; [!<span class="k">tip</span>] Idea<br />
+            &gt; Semantic search across the vault.
+          </div>
+        </div>
+      </section>
 
-  <section id="sync">
-    <div class="wrap">
-      <div class="center">
-        <div class="eyebrow">Sync</div>
-        <h2 class="s">Start on your PC, finish on your phone</h2>
-        <p class="sub">Sync resolves conflicts with an operation journal and a three-way merge. Your changes reach all your devices in seconds.</p>
-      </div>
-      <div class="devices">
-        <div class="dev">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-          <h3>Desktop</h3>
-          <p>Native app for Windows</p>
+      <section id="sync">
+        <div class="wrap">
+          <div class="center">
+            <div class="eyebrow">Sync</div>
+            <h2 class="s">Start on your PC, finish on your phone</h2>
+            <p class="sub">
+              Sync resolves conflicts with an operation journal and a three-way merge. Your changes
+              reach all your devices in seconds.
+            </p>
+          </div>
+          <div class="devices">
+            <div class="dev">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="2" y="4" width="20" height="13" rx="2" />
+                <path d="M8 21h8M12 17v4" />
+              </svg>
+              <h3>Desktop</h3>
+              <p>Native app for Windows</p>
+            </div>
+            <div class="dev">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="6" y="2" width="12" height="20" rx="2.5" />
+                <path d="M11 18h2" />
+              </svg>
+              <h3>Android</h3>
+              <p>The same experience in your pocket</p>
+            </div>
+            <div class="dev">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+              </svg>
+              <h3>Web</h3>
+              <p>Use it from any browser</p>
+            </div>
+          </div>
+          <p class="syncnote">
+            🔒 Your own sync server with token-protected access. Nobody else has your notes.
+          </p>
         </div>
-        <div class="dev">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
-          <h3>Android</h3>
-          <p>The same experience in your pocket</p>
-        </div>
-        <div class="dev">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-          <h3>Web</h3>
-          <p>Use it from any browser</p>
-        </div>
-      </div>
-      <p class="syncnote">🔒 Your own sync server with token-protected access. Nobody else has your notes.</p>
-    </div>
-  </section>
+      </section>
 
-  <section id="roadmap" class="band">
-    <div class="wrap">
-      <div class="center">
-        <div class="eyebrow">Roadmap</div>
-        <h2 class="s">Where Notium stands</h2>
+      <section id="roadmap" class="band">
+        <div class="wrap">
+          <div class="center">
+            <div class="eyebrow">Roadmap</div>
+            <h2 class="s">Where Notium stands</h2>
+          </div>
+          <div class="road">
+            <div class="phase">
+              <span class="st ok">✓ Complete</span>
+              <h3>Phase 1 · Local-first MVP</h3>
+              <ul>
+                <li>Live preview editor</li>
+                <li>Wikilinks, backlinks and search</li>
+                <li>Multiple vaults and trash</li>
+                <li>Windows and Android apps</li>
+              </ul>
+            </div>
+            <div class="phase">
+              <span class="st ok">✓ Complete</span>
+              <h3>Phase 1.5 · Cloud and links</h3>
+              <ul>
+                <li>Cloud sync</li>
+                <li>Notium Web</li>
+                <li>Attachment browser</li>
+                <li>Link repair</li>
+              </ul>
+            </div>
+            <div class="phase">
+              <span class="st next">Coming soon</span>
+              <h3>Phase 2 · Intelligence</h3>
+              <ul>
+                <li>Semantic search and an assistant with citations</li>
+                <li>Interactive graph view</li>
+                <li>Vaults in Android folders</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="download">
+        <div class="wrap">
+          <div class="final">
+            <h2>Start writing with Notium</h2>
+            <p>Free, fast, and your notes always stay yours.</p>
+            <div class="cta">
+              <a
+                class="btn btn-primary"
+                href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-windows-x64.exe"
+                >Windows</a
+              >
+              <a
+                class="btn btn-ghost"
+                href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-android.apk"
+                >Android</a
+              >
+            </div>
+            <p><a href="https://github.com/arturomoradev/Notium/releases">All releases</a></p>
+          </div>
+
+          <!-- Static links are the fallback; the script below swaps in the newest prerelease from the GitHub API. -->
+          <div class="pre" id="pre">
+            <div class="pre-head">
+              <span class="st beta">Prerelease</span>
+              <h3 id="pre-name">Notium HTML 0.1.2-html.2 (experimental)</h3>
+              <span class="pre-date" id="pre-date"></span>
+            </div>
+            <p>
+              Try new features before anyone else. Prereleases are experimental builds: they may
+              have bugs, change or disappear, and they install separately from the stable app. Read
+              the release notes before installing one.
+            </p>
+            <div class="cta pre-cta">
+              <a
+                class="btn btn-ghost"
+                id="pre-win"
+                href="https://github.com/arturomoradev/Notium/releases/download/v0.1.2-html.2/NotiumHTML-windows-x64.exe"
+                >Windows (prerelease)</a
+              >
+              <a
+                class="btn btn-ghost"
+                id="pre-apk"
+                href="https://github.com/arturomoradev/Notium/releases/download/v0.1.2-html.2/NotiumHTML-android.apk"
+                >Android (prerelease)</a
+              >
+              <a
+                class="pre-notes"
+                id="pre-notes"
+                href="https://github.com/arturomoradev/Notium/releases/tag/v0.1.2-html.2"
+                >Release notes →</a
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <a class="logo" href="#"
+          ><svg><use href="#logo" /></svg>Notium</a
+        >
+        <span>© 2026 Notium. Built with Rust, Tauri and Svelte.</span>
+        <button class="theme-toggle" id="theme" type="button">Toggle theme</button>
       </div>
-      <div class="road">
-        <div class="phase">
-          <span class="st ok">✓ Complete</span>
-          <h3>Phase 1 · Local-first MVP</h3>
-          <ul>
-            <li>Live preview editor</li>
-            <li>Wikilinks, backlinks and search</li>
-            <li>Multiple vaults and trash</li>
-            <li>Windows and Android apps</li>
-          </ul>
-        </div>
-        <div class="phase">
-          <span class="st ok">✓ Complete</span>
-          <h3>Phase 1.5 · Cloud and links</h3>
-          <ul>
-            <li>Cloud sync</li>
-            <li>Notium Web</li>
-            <li>Attachment browser</li>
-            <li>Link repair</li>
-          </ul>
-        </div>
-        <div class="phase">
-          <span class="st next">Coming soon</span>
-          <h3>Phase 2 · Intelligence</h3>
-          <ul>
-            <li>Semantic search and an assistant with citations</li>
-            <li>Interactive graph view</li>
-            <li>Vaults in Android folders</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
+    </footer>
 
-  <section id="download">
-    <div class="wrap">
-      <div class="final">
-        <h2>Start writing with Notium</h2>
-        <p>Free, fast, and your notes always stay yours.</p>
-        <div class="cta">
-          <a class="btn btn-primary" href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-windows-x64.exe">Windows</a>
-          <a class="btn btn-ghost" href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-android.apk">Android</a>
-        </div>
-        <p><a href="https://github.com/arturomoradev/Notium/releases">All releases</a></p>
-      </div>
-
-      <!-- Static links are the fallback; the script below swaps in the newest prerelease from the GitHub API. -->
-      <div class="pre" id="pre">
-        <div class="pre-head">
-          <span class="st beta">Prerelease</span>
-          <h3 id="pre-name">Notium HTML 0.1.2-html.2 (experimental)</h3>
-          <span class="pre-date" id="pre-date"></span>
-        </div>
-        <p>Try new features before anyone else. Prereleases are experimental builds: they may have bugs, change or disappear, and they install separately from the stable app. Read the release notes before installing one.</p>
-        <div class="cta pre-cta">
-          <a class="btn btn-ghost" id="pre-win" href="https://github.com/arturomoradev/Notium/releases/download/v0.1.2-html.2/NotiumHTML-windows-x64.exe">Windows (prerelease)</a>
-          <a class="btn btn-ghost" id="pre-apk" href="https://github.com/arturomoradev/Notium/releases/download/v0.1.2-html.2/NotiumHTML-android.apk">Android (prerelease)</a>
-          <a class="pre-notes" id="pre-notes" href="https://github.com/arturomoradev/Notium/releases/tag/v0.1.2-html.2">Release notes →</a>
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <div class="wrap">
-    <a class="logo" href="#"><svg><use href="#logo"/></svg>Notium</a>
-    <span>© 2026 Notium. Built with Rust, Tauri and Svelte.</span>
-    <button class="theme-toggle" id="theme" type="button">Toggle theme</button>
-  </div>
-</footer>
-
-<script>
-  (function () {
-    var root = document.documentElement;
-    try { var t = localStorage.getItem("notium-theme"); if (t) root.setAttribute("data-theme", t); } catch (e) {}
-    document.getElementById("theme").addEventListener("click", function () {
-      var cur = root.getAttribute("data-theme") ||
-        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-      var next = cur === "dark" ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      try { localStorage.setItem("notium-theme", next); } catch (e) {}
-    });
-    document.querySelectorAll("[data-lang]").forEach(function (a) {
-      a.addEventListener("click", function () { try { localStorage.setItem("notium-lang", a.dataset.lang); } catch (e) {} });
-    });
-  })();
-
-  // Newest prerelease from GitHub (there is no releases/latest URL for prereleases).
-  (function () {
-    var $ = function (id) { return document.getElementById(id); };
-    fetch("https://api.github.com/repos/arturomoradev/Notium/releases?per_page=30")
-      .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
-      .then(function (list) {
-        var rel = list.filter(function (r) { return r.prerelease && !r.draft; })[0];
-        if (!rel) { $("pre").hidden = true; return; }
-        var asset = function (ext) {
-          return rel.assets.filter(function (a) { return a.name.toLowerCase().slice(-ext.length) === ext; })[0];
-        };
-        $("pre-name").textContent = rel.name || rel.tag_name;
-        $("pre-date").textContent = new Date(rel.published_at).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" });
-        $("pre-notes").href = rel.html_url;
-        [["pre-win", ".exe"], ["pre-apk", ".apk"]].forEach(function (p) {
-          var a = asset(p[1]);
-          if (a) $(p[0]).href = a.browser_download_url; else $(p[0]).hidden = true;
+    <script>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var t = localStorage.getItem("notium-theme");
+          if (t) root.setAttribute("data-theme", t);
+        } catch (e) {}
+        document.getElementById("theme").addEventListener("click", function () {
+          var cur =
+            root.getAttribute("data-theme") ||
+            (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          var next = cur === "dark" ? "light" : "dark";
+          root.setAttribute("data-theme", next);
+          try {
+            localStorage.setItem("notium-theme", next);
+          } catch (e) {}
         });
-      })
-      .catch(function () {}); // keep the static fallback links
-  })();
-</script>
-</body>
+        document.querySelectorAll("[data-lang]").forEach(function (a) {
+          a.addEventListener("click", function () {
+            try {
+              localStorage.setItem("notium-lang", a.dataset.lang);
+            } catch (e) {}
+          });
+        });
+      })();
+
+      // Newest prerelease from GitHub (there is no releases/latest URL for prereleases).
+      (function () {
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        fetch("https://api.github.com/repos/arturomoradev/Notium/releases?per_page=30")
+          .then(function (r) {
+            if (!r.ok) throw r.status;
+            return r.json();
+          })
+          .then(function (list) {
+            var rel = list.filter(function (r) {
+              return r.prerelease && !r.draft;
+            })[0];
+            if (!rel) {
+              $("pre").hidden = true;
+              return;
+            }
+            var asset = function (ext) {
+              return rel.assets.filter(function (a) {
+                return a.name.toLowerCase().slice(-ext.length) === ext;
+              })[0];
+            };
+            $("pre-name").textContent = rel.name || rel.tag_name;
+            $("pre-date").textContent = new Date(rel.published_at).toLocaleDateString("en", {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            });
+            $("pre-notes").href = rel.html_url;
+            [
+              ["pre-win", ".exe"],
+              ["pre-apk", ".apk"],
+            ].forEach(function (p) {
+              var a = asset(p[1]);
+              if (a) $(p[0]).href = a.browser_download_url;
+              else $(p[0]).hidden = true;
+            });
+          })
+          .catch(function () {}); // keep the static fallback links
+      })();
+    </script>
+  </body>
 </html>

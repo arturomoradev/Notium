@@ -20,7 +20,7 @@ Abre **Ajustes** desde la barra de acciones (escritorio) o el menú (móvil). El
 
 ## Colores del editor
 
-Elige un color por elemento (fondo, texto, encabezados 1–6, negrita, cursiva, enlaces…) para cada tema. Los colores se guardan por dispositivo. También puedes importar un archivo `.json` de colores o tu propio `.css`.
+Elige un color por elemento (fondo, texto, encabezados 1–6, negrita, cursiva, enlaces…) para cada tema. Los colores se guardan por dispositivo. También puedes importar un archivo `.json` de colores o tu propio `.css`; consulta [[Temas personalizados]] para ver el formato exacto.
 
 ## Barra de herramientas
 

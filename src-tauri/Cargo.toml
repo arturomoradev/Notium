@@ -1,6 +1,6 @@
 [package]
 name = "notium"
-version = "0.1.4"
+version = "0.1.5"
 description = "Notium local-first Markdown note-taking app"
 authors = ["Notium"]
 edition = "2021"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
-tauri = { version = "2.12.5", features = [] }
+tauri = { version = "2.12.5", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = "1"
@@ -31,11 +31,13 @@ tauri-plugin-notification = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 rfd = "0.15"
 keyring = "4.2"
+tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-autostart = "2"
 windows = { version = "0.62", features = [
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
@@ -43,3 +45,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_Storage_EnhancedStorage",
 ] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Same version Tauri's Android runtime already uses.
+jni = "0.21"

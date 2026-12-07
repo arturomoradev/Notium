@@ -15,6 +15,7 @@ Funciona en **Windows**, **Android**, **macOS**, **iOS** y la **web**, y está h
 - [[Adjuntos]]: imágenes y archivos dentro de tus notas
 - [[Vaults, papelera y copias de seguridad|Vaults-papelera-y-copias-de-seguridad]]: varios Vaults, la papelera de 30 días, exportar e importar
 - [[Ajustes]]: todas las opciones explicadas
+- [[Temas personalizados]]: crea archivos de tema `.json` de colores y `.css` que Notium sepa cargar
 - [[Sincronización en la nube]]: aloja tu propio servidor de sincronización en Cloudflare
 - [[Aplicación web]]: usa tus notas desde cualquier navegador
 - [[Compilar desde el código]]: para desarrolladores

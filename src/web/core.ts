@@ -46,8 +46,7 @@ export const upsertField = (text: string, key: string, val: string): string =>
 export const normalizeTitle = (s: string): string => wasm.normalize_title(s);
 
 /** NFC like the native build (`paths::nfc`), so a note has one path everywhere. */
-export const sanitizeTitle = (title: string): string =>
-  wasm.sanitize_title(title.normalize("NFC"));
+export const sanitizeTitle = (title: string): string => wasm.sanitize_title(title.normalize("NFC"));
 
 /** Folder path relative to `notes/markdown`; throws on `.`/`..` segments. */
 export const sanitizeFolderPath = (folder: string): string =>

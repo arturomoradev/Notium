@@ -19,7 +19,8 @@ export function languageSetting(): LanguageSetting {
 
 /** The device's language as Notium supports it; anything that isn't Spanish falls back to English. */
 export function systemLang(): Lang {
-  const tags = typeof navigator === "undefined" ? [] : (navigator.languages ?? [navigator.language]);
+  const tags =
+    typeof navigator === "undefined" ? [] : (navigator.languages ?? [navigator.language]);
   return (tags[0] ?? "en").toLowerCase().startsWith("es") ? "es" : "en";
 }
 

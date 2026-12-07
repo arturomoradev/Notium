@@ -29,10 +29,34 @@
     el.addEventListener("wheel", onWheel, { passive: false });
     return { destroy: () => el.removeEventListener("wheel", onWheel) };
   }
+
+  // Fade the edge(s) that still have hidden buttons behind them, so it is
+  // obvious the strip scrolls and no icon looks sliced off by the pill's edge.
+  function edgeFades(el: HTMLElement) {
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      el.classList.toggle("fade-start", max > 1 && el.scrollLeft > 1);
+      el.classList.toggle("fade-end", max > 1 && el.scrollLeft < max - 1);
+    };
+    // Size changes (rotation, pill width) and button set changes (toolbar config).
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    const mo = new MutationObserver(update);
+    mo.observe(el, { childList: true });
+    el.addEventListener("scroll", update, { passive: true });
+    update();
+    return {
+      destroy: () => {
+        ro.disconnect();
+        mo.disconnect();
+        el.removeEventListener("scroll", update);
+      },
+    };
+  }
 </script>
 
 <div class="format-pill" role="toolbar" aria-label={t("toolbar.label")}>
-  <div class="pill-scroll" use:wheelToHorizontal>
+  <div class="pill-scroll" use:wheelToHorizontal use:edgeFades>
     {#each actions as a (a.id)}
       <button
         type="button"

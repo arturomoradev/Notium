@@ -10,6 +10,7 @@
 - [[Attachments]]
 - [[Vaults, Trash and Backups|Vaults-Trash-and-Backups]]
 - [[Settings]]
+- [[Custom Themes]]
 
 **Sync and Web**
 - [[Cloud Sync]]

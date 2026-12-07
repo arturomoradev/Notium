@@ -93,6 +93,15 @@ export interface Commands {
   configure_sync_server: { args: { config: SyncConfigDto }; result: SyncStatusDto };
   pause_sync: { args: void; result: SyncStatusDto };
   resume_sync: { args: void; result: SyncStatusDto };
+  // Start with Windows, hidden in the tray (src-tauri/src/tray.rs)
+  autostart_get: { args: void; result: boolean };
+  autostart_set: { args: { enabled: boolean }; result: boolean };
+  // Files opened with Notium (src-tauri/src/opened_files.rs)
+  take_opened_files: {
+    args: void;
+    result: { path: string; name: string; content: string; writable: boolean }[];
+  };
+  opened_file_save: { args: { path: string; content: string }; result: void };
 }
 
 type ArgsOf<K extends keyof Commands> = Commands[K]["args"] extends void

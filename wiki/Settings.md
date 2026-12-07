@@ -20,7 +20,7 @@ Open **Settings** from the ribbon (desktop) or the menu (mobile). The search box
 
 ## Editor colours
 
-Pick a colour per element (background, text, headings 1–6, bold, italic, links…) for each theme. Colours are saved per device. You can also import a `.json` colour file or your own `.css`.
+Pick a colour per element (background, text, headings 1–6, bold, italic, links…) for each theme. Colours are saved per device. You can also import a `.json` colour file or your own `.css`; see [[Custom Themes]] for the exact format.
 
 ## Toolbar
 

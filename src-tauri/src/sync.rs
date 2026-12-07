@@ -40,6 +40,9 @@ pub struct SyncConfig {
     /// Installation and folder the `device_id` belongs to (see `vault_binding`).
     #[serde(default)]
     pub bound_to: String,
+    /// Attachments wait for an unmetered network (Wi-Fi); notes sync on any.
+    #[serde(default)]
+    pub attachments_wifi_only: bool,
 }
 
 fn default_vault_id() -> String {
@@ -65,6 +68,7 @@ impl Default for SyncConfig {
             auto_sync: true,
             interval_secs: 20,
             bound_to: String::new(),
+            attachments_wifi_only: false,
         }
     }
 }
@@ -81,9 +85,11 @@ pub struct SyncStatusDto {
     pub last_synced_at: Option<u64>,
     pub pending_ops: usize,
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub attachments_wifi_only: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SyncCycleResult {
     pub ops_pushed: usize,
     pub ops_pulled: usize,
@@ -805,6 +811,25 @@ pub type SharedVault = Arc<Mutex<Option<VaultHandle>>>;
 /// interleave now that the vault lock is released between steps.
 static SYNC_CYCLE: Mutex<()> = Mutex::new(());
 
+/// Whether the active network is metered (mobile data). Set by the Android
+/// shell; always false on desktop.
+static METERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn set_metered(metered: bool) {
+    METERED.store(metered, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The window is hidden in the tray (Windows): cycles slow to every 30 min.
+static WINDOW_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_window_hidden(hidden: bool) {
+    WINDOW_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Pulled attachments not downloaded yet because the network was metered.
+const PENDING_BLOBS: &str = "pending_blobs";
+
 fn sql_err<E: std::fmt::Display>(e: E) -> CommandError {
     CommandError::Sql(e.to_string())
 }
@@ -1175,6 +1200,8 @@ pub fn run_sync_cycle(
     let _cycle = SYNC_CYCLE
         .lock()
         .map_err(|_| CommandError::Io("lock poisoned".into()))?;
+    let skip_blobs =
+        config.attachments_wifi_only && METERED.load(std::sync::atomic::Ordering::Relaxed);
 
     let client = SyncClient::new(
         &config.server_url,
@@ -1234,6 +1261,23 @@ pub fn run_sync_cycle(
     })?;
     let mut any_local_change = false;
     let mut server_hashes = std::collections::HashSet::new();
+    let mut pending_blobs: Vec<BlobRef> = with_vault(shared, root, |h| {
+        Ok(h.sync
+            .get_meta(PENDING_BLOBS)
+            .map_err(sql_err)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default())
+    })?;
+    let had_pending = !pending_blobs.is_empty();
+    if had_pending && !skip_blobs {
+        // Attachments left for Wi-Fi by earlier cycles; on failure they stay listed.
+        let (downloaded, failed) = download_blobs(shared, root, &client, &pending_blobs)?;
+        report.blobs_synced += downloaded;
+        any_local_change |= downloaded > 0;
+        if !failed {
+            pending_blobs.clear();
+        }
+    }
     for _ in 0..MAX_PULL_PAGES {
         let mut page = client.pull(cursor.as_deref()).map_err(CommandError::Io)?;
         // Contents too big for the op are fetched first; a failed download keeps
@@ -1257,11 +1301,16 @@ pub fn run_sync_cycle(
         // 3a. Download the page's missing or updated blobs. One that failed to
         // download (not one the server no longer has) keeps the cursor here,
         // so the page is read again next cycle.
-        let (downloaded, failed) = download_blobs(shared, root, &client, &page.blobs)?;
-        report.blobs_synced += downloaded;
-        any_local_change |= downloaded > 0;
-        if failed {
-            break;
+        if skip_blobs {
+            // Kept for a cycle on Wi-Fi, so the cursor can move on.
+            pending_blobs.extend(page.blobs.iter().cloned());
+        } else {
+            let (downloaded, failed) = download_blobs(shared, root, &client, &page.blobs)?;
+            report.blobs_synced += downloaded;
+            any_local_change |= downloaded > 0;
+            if failed {
+                break;
+            }
         }
         let next = page.cursor.filter(|c| !c.is_empty());
         let advanced = next.is_some() && next != cursor;
@@ -1275,6 +1324,13 @@ pub fn run_sync_cycle(
         if !full || !advanced {
             break;
         }
+    }
+
+    if had_pending || !pending_blobs.is_empty() {
+        let json = serde_json::to_string(&pending_blobs)?;
+        with_vault(shared, root, |h| {
+            h.sync.set_meta(PENDING_BLOBS, &json).map_err(sql_err)
+        })?;
     }
 
     // 3b. Attachments deleted here since they synced (in the app or by hand):
@@ -1302,6 +1358,9 @@ pub fn run_sync_cycle(
     // the app has not compressed yet wait for it (`attachments_to_compress`).
     let to_upload = with_vault(shared, root, |h| {
         let mut out = Vec::new();
+        if skip_blobs {
+            return Ok(out);
+        }
         for meta in h.vault.scan_attachment_meta().unwrap_or_default() {
             if meta.size > MAX_BLOB_BYTES {
                 continue;
@@ -1643,6 +1702,7 @@ impl SyncManager {
             last_synced_at: last_synced,
             pending_ops: pending,
             last_error: st.last_error.clone(),
+            attachments_wifi_only: config.attachments_wifi_only,
         }
     }
 }
@@ -1674,7 +1734,10 @@ fn sync_worker_loop(
             Some(wait) => match receiver.recv_timeout(wait) {
                 Ok(t) => t,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if state.lock().map(|s| s.paused).unwrap_or(false) {
+                    // Hidden in the tray, a failed cycle waits for the next 30 min tick.
+                    if state.lock().map(|s| s.paused).unwrap_or(false)
+                        || WINDOW_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+                    {
                         retry_in = None;
                         continue;
                     }
@@ -1710,7 +1773,12 @@ fn sync_worker_loop(
                 }
                 // Ticks come every 15 s and `last_run` is set when a cycle ends,
                 // so a 15 s threshold skipped every other tick.
-                if last_run.elapsed() < Duration::from_secs(10) {
+                let every = if WINDOW_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+                    Duration::from_secs(30 * 60)
+                } else {
+                    Duration::from_secs(10)
+                };
+                if last_run.elapsed() < every {
                     continue;
                 }
             }
@@ -1792,6 +1860,7 @@ fn emit_status_from_handle(state: &Arc<Mutex<InnerSyncState>>, h: &VaultHandle, 
             last_synced_at: st.last_synced_at,
             pending_ops: pending,
             last_error: st.last_error.clone(),
+            attachments_wifi_only: config.attachments_wifi_only,
         };
         let _ = app.emit("sync://status-changed", status_dto);
     }
@@ -2199,6 +2268,7 @@ mod tests {
             auto_sync: true,
             interval_secs: 10,
             bound_to: String::new(),
+            attachments_wifi_only: false,
         };
 
         let cycle = {
@@ -2482,6 +2552,7 @@ mod tests {
             auto_sync: true,
             interval_secs: 10,
             bound_to: String::new(),
+            attachments_wifi_only: false,
         };
 
         let (shared, root) = share(h);

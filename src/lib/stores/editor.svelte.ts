@@ -1,3 +1,4 @@
+import { SvelteSet } from "svelte/reactivity";
 import type { EditorHandle } from "../../components/editors/engine";
 import {
   COMMANDS_BY_ID,
@@ -5,6 +6,7 @@ import {
   type FormattingEngine,
   type ToolbarAction,
 } from "../../components/editors/toolbar";
+import { sciCalc } from "../../components/editors/calc/sciCalcStore.svelte";
 
 export type EditorKind = "markdown";
 export type ViewMode = "edit" | "reading";
@@ -12,17 +14,64 @@ export type ViewMode = "edit" | "reading";
 // Per device, like Obsidian's mobile toolbar: a phone and a PC want different bars.
 const TOOLBAR_KEY = "notium-toolbar";
 
+// Commands added to the default bar after a user saved theirs: shown once, before "configure",
+// and remembered so removing them sticks.
+const ADDED_COMMANDS = ["math-pad"];
+const ADDED_KEY = "notium-toolbar-added";
+
+function withNewCommands(ids: string[]): string[] {
+  let seen: string[] = [];
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(ADDED_KEY) ?? "[]");
+    if (Array.isArray(v)) seen = v.filter((x) => typeof x === "string");
+    localStorage.setItem(ADDED_KEY, JSON.stringify(ADDED_COMMANDS));
+  } catch {
+    return ids;
+  }
+  const out = [...ids];
+  for (const id of ADDED_COMMANDS) {
+    if (seen.includes(id) || out.includes(id)) continue;
+    const at = out.indexOf("configure");
+    out.splice(at < 0 ? out.length : at, 0, id);
+  }
+  // Saved with the new command, so it's still there next launch.
+  if (out.length !== ids.length) {
+    try {
+      localStorage.setItem(TOOLBAR_KEY, JSON.stringify(out));
+    } catch {
+      // Blocked storage: shown for this session only.
+    }
+  }
+  return out;
+}
+
 function loadToolbar(): string[] {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(TOOLBAR_KEY) ?? "null");
-    if (Array.isArray(ids)) return ids.filter((id) => COMMANDS_BY_ID.has(id));
+    if (Array.isArray(ids)) return withNewCommands(ids.filter((id) => COMMANDS_BY_ID.has(id)));
   } catch {
     // Blocked or corrupt storage: fall back to the default bar.
   }
-  return [...DEFAULT_TOOLBAR];
+  return withNewCommands([...DEFAULT_TOOLBAR]);
 }
 
 const FULL_WIDTH_KEY = "notium-full-width";
+
+// Notes left in reading mode reopen in it (per device, like the toolbar).
+const READING_NOTES_KEY = "notium-reading-notes";
+
+// Notes created as a checklist show the checklist icon in the file tree (per device).
+const CHECKLIST_NOTES_KEY = "notium-checklist-notes";
+
+function loadIdSet(key: string): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (Array.isArray(ids)) return new Set(ids.filter((id) => typeof id === "string"));
+  } catch {
+    // Blocked or corrupt storage: every note opens in edit mode.
+  }
+  return new Set();
+}
 
 function applyFullWidth(on: boolean): void {
   document.documentElement.style.setProperty("--editor-max-width", on ? "none" : "800px");
@@ -45,6 +94,31 @@ class EditorStore {
   toolbarIds = $state<string[]>(loadToolbar());
   toolbarConfigOpen = $state(false);
   fullWidth = $state(loadFullWidth());
+  private readingNotes = loadIdSet(READING_NOTES_KEY);
+  checklistNotes = new SvelteSet(loadIdSet(CHECKLIST_NOTES_KEY));
+
+  markChecklist(noteId: string): void {
+    this.checklistNotes.add(noteId);
+    try {
+      localStorage.setItem(CHECKLIST_NOTES_KEY, JSON.stringify([...this.checklistNotes]));
+    } catch {
+      // Blocked storage: the icon lasts for this session only.
+    }
+  }
+
+  modeFor(noteId: string): ViewMode {
+    return this.readingNotes.has(noteId) ? "reading" : "edit";
+  }
+
+  rememberMode(noteId: string, mode: ViewMode): void {
+    if (mode === "reading") this.readingNotes.add(noteId);
+    else this.readingNotes.delete(noteId);
+    try {
+      localStorage.setItem(READING_NOTES_KEY, JSON.stringify([...this.readingNotes]));
+    } catch {
+      // Blocked storage: the choice lasts for this session only.
+    }
+  }
 
   toggleFullWidth(): void {
     this.fullWidth = !this.fullWidth;
@@ -91,6 +165,7 @@ class EditorStore {
         id,
         title: c.title,
         icon: c.icon,
+        active: id === "math-pad" ? sciCalc.open : undefined,
         run: c.run
           ? () => {
               const e = this.getEngine();

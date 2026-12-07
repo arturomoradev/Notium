@@ -146,6 +146,8 @@ export interface SyncConfigDto {
   enabled: boolean;
   auto_sync: boolean;
   interval_secs: number;
+  /** Attachments wait for Wi-Fi (Android); notes sync on any network. */
+  attachments_wifi_only?: boolean;
 }
 
 export type SyncState = "synced" | "syncing" | "offline" | "error" | "paused";
@@ -159,4 +161,5 @@ export interface SyncStatusDto {
   last_synced_at: number | null;
   pending_ops: number;
   last_error: string | null;
+  attachments_wifi_only?: boolean;
 }

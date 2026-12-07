@@ -9,6 +9,7 @@
   import TrashModal from "./TrashModal.svelte";
   import ToolbarConfig from "./editors/ToolbarConfig.svelte";
   import EditorColorsSettings from "./EditorColorsSettings.svelte";
+  import { settingsStore } from "../lib/stores/settings.svelte";
   import type { ImageQuality, SettingsDto, SyncStatusDto } from "../lib/ipc/types";
   import { formatError } from "../lib/vault/tree";
   import { lang, languageSetting, setLanguage, t, type LanguageSetting } from "../lib/i18n";
@@ -23,8 +24,10 @@
   } from "../lib/updateCheck";
   import { openExternal } from "../lib/openExternal";
   import { marqueeEnabled, setMarqueeEnabled } from "../lib/marquee";
+  import { CALC_MODES, calcMode, setCalcMode } from "./editors/calc/calcSetting";
 
-  type SettingsPage = "general" | "colors" | "toolbar" | "sync" | "attachments" | "trash" | "snippets";
+  type SettingsPage =
+    "general" | "colors" | "toolbar" | "sync" | "attachments" | "trash" | "snippets";
   type SettingsTab = "home" | SettingsPage;
   type SnippetSection = "shortcuts" | "callouts" | "markdown";
 
@@ -128,6 +131,12 @@
   let syncEnabled = $state(false);
   let autoSync = $state(true);
   let intervalSecs = $state(20);
+  let attachmentsWifiOnly = $state(false);
+  // Only Android tells metered networks apart; desktop always counts as Wi-Fi.
+  const isAndroid = !!(window as unknown as { NotiumAndroid?: unknown }).NotiumAndroid;
+  // The Windows app keeps syncing from the tray and can start with Windows.
+  const isWindowsApp = "__TAURI_INTERNALS__" in window && /Windows/i.test(navigator.userAgent);
+  let autostart = $state(false);
   let savingSync = $state(false);
   let syncActionMsg = $state("");
   let isSyncingNow = $state(false);
@@ -140,6 +149,7 @@
       deviceId = st.device_id;
       syncVaultId = st.vault_id || "default";
       syncEnabled = st.enabled;
+      attachmentsWifiOnly = !!st.attachments_wifi_only;
     } catch (e) {
       console.warn("Failed to get sync status", e);
     }
@@ -147,12 +157,14 @@
 
   onMount(() => {
     void loadSync();
+    if (isWindowsApp) void call("autostart_get").then((on) => (autostart = on));
     const unlisten = listen<SyncStatusDto>("sync://status-changed", (event) => {
       syncStatus = event.payload;
       serverUrl = event.payload.server_url;
       deviceId = event.payload.device_id;
       syncVaultId = event.payload.vault_id || "default";
       syncEnabled = event.payload.enabled;
+      attachmentsWifiOnly = !!event.payload.attachments_wifi_only;
     });
     return () => {
       void unlisten.then((u) => u());
@@ -175,6 +187,7 @@
           enabled: syncEnabled,
           auto_sync: autoSync,
           interval_secs: intervalSecs,
+          attachments_wifi_only: attachmentsWifiOnly,
         },
       });
       syncStatus = updated;
@@ -194,7 +207,9 @@
       const res = await call("sync_now");
       syncStatus = res;
       if (res.state === "error") {
-        syncActionMsg = t("common.error", { msg: res.last_error ? formatError(res.last_error) : t("sync.failed") });
+        syncActionMsg = t("common.error", {
+          msg: res.last_error ? formatError(res.last_error) : t("sync.failed"),
+        });
       } else {
         syncActionMsg = t("sync.done");
       }
@@ -235,6 +250,7 @@
   }
 
   let sourceMode = $state(untrack(() => settings.source_mode));
+  let latexCalc = $state(calcMode());
   let theme = $state<"dark" | "light" | "system">(
     untrack(() =>
       settings.theme === "light" || settings.theme === "system" ? settings.theme : "dark",
@@ -276,6 +292,16 @@
     }, 1500);
   }
 
+  // The colours page has no Save button, so the theme is stored as soon as it is picked.
+  async function applyTheme(next: "dark" | "light" | "system"): Promise<void> {
+    theme = next;
+    try {
+      await settingsStore.save({ ...settingsStore.settings, theme: next });
+    } catch (e) {
+      console.error(formatError(e));
+    }
+  }
+
   function save(): void {
     const size = Math.min(32, Math.max(10, Math.round(fontSize || 15)));
     onSave({ source_mode: sourceMode, theme, font_size: size, image_quality: imageQuality });
@@ -293,10 +319,6 @@
 
   function onDocMousedown(e: MouseEvent): void {
     if (root && !root.contains(e.target as Node)) onClose();
-  }
-
-  function onKeydown(e: KeyboardEvent): void {
-    if (e.key === "Escape") onClose();
   }
 
   // Drag-to-dismiss from the grabber/header (the body keeps native scrolling).
@@ -346,7 +368,7 @@
   );
 </script>
 
-<svelte:window onmousedown={onDocMousedown} onkeydown={onKeydown} />
+<svelte:window onmousedown={onDocMousedown} />
 
 <div class="modal-overlay settings-overlay" transition:fade={{ duration: reduceMotion ? 0 : 160 }}>
   <div
@@ -382,7 +404,9 @@
           </button>
         {/if}
         <h2>{activeTitle}</h2>
-        <button class="icon-btn settings-close" onclick={onClose} aria-label={t("common.close")}>✕</button>
+        <button class="icon-btn settings-close" onclick={onClose} aria-label={t("common.close")}
+          ><Icon name="x" size={20} /></button
+        >
       </div>
     </div>
 
@@ -518,27 +542,18 @@
 
         <div class="setting">
           <div class="setting-label">
-            <strong>{t("settings.theme")}</strong>
-            <span class="setting-hint">{t("settings.theme.hint")}</span>
+            <strong>{t("settings.latexCalc")}</strong>
+            <span class="setting-hint">{t("settings.latexCalc.hint")}</span>
           </div>
           <div class="seg">
-            <button
-              type="button"
-              class:active={theme === "system"}
-              onclick={() => (theme = "system")}
-            >
-              {t("settings.theme.system")}
-            </button>
-            <button type="button" class:active={theme === "dark"} onclick={() => (theme = "dark")}>
-              {t("settings.theme.dark")}
-            </button>
-            <button
-              type="button"
-              class:active={theme === "light"}
-              onclick={() => (theme = "light")}
-            >
-              {t("settings.theme.light")}
-            </button>
+            {#each CALC_MODES as m (m)}
+              <button
+                type="button"
+                class:active={latexCalc === m}
+                onclick={() => ((latexCalc = m), setCalcMode(m))}
+                >{t(`settings.latexCalc.${m}`)}</button
+              >
+            {/each}
           </div>
         </div>
 
@@ -787,6 +802,49 @@
             </button>
           </div>
 
+          {#if isWindowsApp}
+            <div class="setting">
+              <div class="setting-label">
+                <strong>{t("sync.autostart")}</strong>
+                <span class="setting-hint">{t("sync.autostart.hint")}</span>
+              </div>
+              <button
+                type="button"
+                class="switch"
+                class:on={autostart}
+                role="switch"
+                aria-checked={autostart}
+                aria-label={t("sync.autostart")}
+                onclick={() =>
+                  void call("autostart_set", { enabled: !autostart })
+                    .then((on) => (autostart = on))
+                    .catch((e) => (syncActionMsg = t("common.error", { msg: formatError(e) })))}
+              >
+                <span class="knob"></span>
+              </button>
+            </div>
+          {/if}
+
+          {#if isAndroid}
+            <div class="setting">
+              <div class="setting-label">
+                <strong>{t("sync.wifiOnly")}</strong>
+                <span class="setting-hint">{t("sync.wifiOnly.hint")}</span>
+              </div>
+              <button
+                type="button"
+                class="switch"
+                class:on={attachmentsWifiOnly}
+                role="switch"
+                aria-checked={attachmentsWifiOnly}
+                aria-label={t("sync.wifiOnly")}
+                onclick={() => (attachmentsWifiOnly = !attachmentsWifiOnly)}
+              >
+                <span class="knob"></span>
+              </button>
+            </div>
+          {/if}
+
           {#if syncActionMsg}
             <div class="setting-hint" style="color: var(--accent); margin-top: 4px;">
               {syncActionMsg}
@@ -807,6 +865,36 @@
       {:else if activeTab === "attachments"}
         <AttachmentsModal embedded={true} {onOpenNote} {onClose} />
       {:else if activeTab === "colors"}
+        <div class="setting">
+          <div class="setting-label">
+            <strong>{t("settings.theme")}</strong>
+            <span class="setting-hint">{t("settings.theme.hint")}</span>
+          </div>
+          <div class="seg">
+            <button
+              type="button"
+              class:active={theme === "system"}
+              onclick={() => void applyTheme("system")}
+            >
+              {t("settings.theme.system")}
+            </button>
+            <button
+              type="button"
+              class:active={theme === "dark"}
+              onclick={() => void applyTheme("dark")}
+            >
+              {t("settings.theme.dark")}
+            </button>
+            <button
+              type="button"
+              class:active={theme === "light"}
+              onclick={() => void applyTheme("light")}
+            >
+              {t("settings.theme.light")}
+            </button>
+          </div>
+        </div>
+
         <EditorColorsSettings />
       {:else if activeTab === "toolbar"}
         <ToolbarConfig embedded={true} {onClose} />

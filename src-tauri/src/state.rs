@@ -83,9 +83,13 @@ pub fn app_base_dir(app: &tauri::AppHandle) -> Result<PathBuf, CommandError> {
 
 /// Resolve the default vault directory (app-data "MyNotes" on both desktop and mobile).
 pub fn default_vault_dir(app: &tauri::AppHandle) -> Result<PathBuf, CommandError> {
-    let base = app_base_dir(app)?;
+    vault_dir_in(&app_base_dir(app)?)
+}
+
+/// The vault the app opens from the app data folder `base` (also used without an AppHandle).
+pub fn vault_dir_in(base: &Path) -> Result<PathBuf, CommandError> {
     let default_dir = base.join("MyNotes");
-    let reg = read_registry(&base);
+    let reg = read_registry(base);
     if let Some(active) = reg.active_vault {
         let p = PathBuf::from(&active);
         if p.exists() || p.parent().map(|pr| pr.exists()).unwrap_or(false) {

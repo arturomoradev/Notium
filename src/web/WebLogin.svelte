@@ -63,7 +63,7 @@
     padding: 28px 24px;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 20px;
   }
   img {
     align-self: center;
@@ -87,7 +87,7 @@
   }
   input:not([type="checkbox"]) {
     padding: 9px 10px;
-    border-radius: 8px;
+    border-radius: 16px;
     border: 1px solid var(--pill-border);
     background: var(--bg);
     color: var(--text);
@@ -101,9 +101,9 @@
   button {
     padding: 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 16px;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font: inherit;
     font-weight: 600;
     cursor: pointer;

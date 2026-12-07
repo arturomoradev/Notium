@@ -2765,3 +2765,42 @@ foto.png
         assert!(!text.contains("[[Destino]]"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Start with Windows (hidden in the tray, see tray.rs); no-ops elsewhere.
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub fn autostart_get(app: AppHandle) -> bool {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        app.autolaunch().is_enabled().unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
+    }
+}
+
+#[tauri::command]
+pub fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, CommandError> {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let launcher = app.autolaunch();
+        let res = if enabled {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        };
+        res.map_err(|e| CommandError::Io(e.to_string()))?;
+        Ok(launcher.is_enabled().unwrap_or(enabled))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, enabled);
+        Ok(false)
+    }
+}

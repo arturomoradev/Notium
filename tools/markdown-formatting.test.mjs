@@ -8,7 +8,11 @@ import {
   toggleMarkdownPrefix,
   wrapMarkdownSelection,
 } from "../src/components/editors/markdownFormatting.ts";
-import { MAIN_DEFS, buildMoreActions } from "../src/components/editors/toolbar.ts";
+import {
+  COMMANDS_BY_ID,
+  DEFAULT_TOOLBAR,
+  TOOLBAR_COMMANDS,
+} from "../src/components/editors/toolbar.ts";
 
 test("toolbar formatting wraps at the current selection and leaves an empty cursor inside markers", () => {
   for (const [name, marker] of [
@@ -81,34 +85,37 @@ test("frontmatter envelope is isolated from byte zero and exactly re-stitched", 
   assert.equal(stitchMarkdownFrontmatter(original, "# changed", "id-1"), envelope + "# changed");
 });
 
-test("undo, redo, read-only, heading, and all toolbar operation identifiers are represented", () => {
-  assert.equal(MAIN_DEFS.length, 19);
+test("default toolbar keeps its order and every command has a unique id and an action", () => {
+  assert.deepEqual(DEFAULT_TOOLBAR, [
+    "undo",
+    "redo",
+    "note-link",
+    "embed",
+    "tag",
+    "attachment",
+    "heading",
+    "bold",
+    "italic",
+    "strike",
+    "highlight",
+    "code",
+    "quote",
+    "comment",
+    "link",
+    "bullet-list",
+    "ordered-list",
+    "checklist",
+    "indent",
+    "outdent",
+    "math-pad",
+    "configure",
+  ]);
+  assert.equal(COMMANDS_BY_ID.size, TOOLBAR_COMMANDS.length, "command ids are unique");
+  // Only "configure" has no engine action: the store opens the config panel for it.
   assert.deepEqual(
-    MAIN_DEFS.map((action) => action.id),
-    [
-      "undo",
-      "redo",
-      "note-link",
-      "embed",
-      "tag",
-      "attachment",
-      "heading",
-      "bold",
-      "italic",
-      "strike",
-      "highlight",
-      "code",
-      "quote",
-      "link",
-      "bullet-list",
-      "ordered-list",
-      "checklist",
-      "indent",
-      "outdent",
-    ],
+    TOOLBAR_COMMANDS.filter((c) => !c.run).map((c) => c.id),
+    ["configure"],
   );
-  assert.deepEqual(
-    buildMoreActions(() => undefined, "markdown").map((action) => action.id),
-    ["table", "codeblock", "hr", "addrow", "addcol", "delrow", "delcol", "deltable"],
-  );
+  for (const id of ["table", "codeblock", "hr", "math-block", "recalc", "footnote"])
+    assert.ok(COMMANDS_BY_ID.has(id), id);
 });

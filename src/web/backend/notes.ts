@@ -172,8 +172,7 @@ export async function renameFolder(folder: string, newName: string): Promise<str
   const parent = oldClean.includes("/") ? oldClean.slice(0, oldClean.lastIndexOf("/")) : "";
   const newClean = input.includes("/") || !parent ? input : `${parent}/${input}`;
   if (newClean === oldClean) return oldClean;
-  if (newClean.startsWith(`${oldClean}/`))
-    throw new Error(t("web.folderIntoItself"));
+  if (newClean.startsWith(`${oldClean}/`)) throw new Error(t("web.folderIntoItself"));
   const oldPrefix = `${NOTES_DIR}/${oldClean}/`;
   const newPrefix = `${NOTES_DIR}/${newClean}/`;
   if (liveNotes().some((n) => pathOf(n).startsWith(newPrefix))) {

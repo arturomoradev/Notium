@@ -5,6 +5,8 @@
   import MarkdownEditor from "./components/editors/MarkdownEditor.svelte";
   import { invalidateEmbedCache } from "./components/editors/markdownEngine";
   import Toolbar from "./components/editors/Toolbar.svelte";
+  import SciCalc from "./components/editors/SciCalc.svelte";
+  import { sciCalc } from "./components/editors/calc/sciCalcStore.svelte";
   import ToolbarConfig from "./components/editors/ToolbarConfig.svelte";
   import Icon from "./components/editors/Icon.svelte";
   import CommandPalette from "./components/search/CommandPalette.svelte";
@@ -23,6 +25,13 @@
   import { compressImage, compressPendingAttachments } from "./lib/compressImage";
   import { editorStore, type EditorKind, type ViewMode } from "./lib/stores/editor.svelte";
   import { hideSplash } from "./lib/splash";
+  import { importKey, saveOpenedFile, takeOpenedFiles, type OpenedFile } from "./lib/openedFiles";
+  import {
+    clearOpenedFileNotice,
+    listenOpenedFileNotice,
+    notifyOpenedFile,
+  } from "./lib/openedFileNotice";
+  import { locateInVault, samePath, withNewlinesOf } from "./lib/vault/paths";
   import {
     folderOf,
     formatError,
@@ -46,7 +55,6 @@
   import { syncSystemBars } from "./lib/androidBars";
   import { pushBackHandler } from "./lib/backStack";
   import { checkForUpdateIfDue, listenUpdateNotificationTap } from "./lib/updateCheck";
-  import { openExternal } from "./lib/openExternal";
   import { layout } from "./lib/layout.svelte";
   import { lang, t } from "./lib/i18n";
 
@@ -67,6 +75,13 @@
   }
 
   let activeId = $state<string | null>(null);
+  // A file opened with Notium from outside every vault, edited where it is (no vault features).
+  let standalone = $state<OpenedFile | null>(null);
+  let standaloneNonce = $state(0);
+  // In-app card offering import / edit here (desktop, or Android without notification permission).
+  let standaloneNotice = $state(false);
+  let standaloneDirty = false;
+  let standaloneTimer: number | undefined;
   let activeFormat = $state<EditorKind>("markdown");
   let activeNoteContent = $state("");
   let activePath = $state("");
@@ -134,6 +149,26 @@
     if (focused instanceof HTMLElement && focused.closest(".cm-editor")) focused.blur();
   });
 
+  // Desktop: the sidebar slides by its margin, which would re-wrap the note on every frame.
+  // Pin the text column to its narrower (start or end) width for the slide so it re-wraps once.
+  let sidebarWasOpen = !layout.compact; // sidebarOpen's initial value
+  let unpinTimer: number | undefined;
+  $effect(() => {
+    const open = sidebarOpen;
+    if (open === sidebarWasOpen) return;
+    sidebarWasOpen = open;
+    const content = document.querySelector<HTMLElement>(".editor-engine .cm-content");
+    const scroller = content?.closest<HTMLElement>(".cm-scroller");
+    const sidebar = document.querySelector<HTMLElement>(".sidebar");
+    if (layout.compact || !content || !scroller || !sidebar) return;
+    const finalWidth = scroller.clientWidth + (open ? -1 : 1) * sidebar.offsetWidth;
+    content.style.width = content.style.maxWidth = `${Math.min(content.offsetWidth, finalWidth)}px`;
+    window.clearTimeout(unpinTimer);
+    unpinTimer = window.setTimeout(() => {
+      content.style.width = content.style.maxWidth = "";
+    }, 320); // --drawer-duration (0.3s) plus a frame
+  });
+
   // Android: tint the area behind the system bars like the surface under them.
   $effect(() => {
     void settingsStore.resolvedTheme;
@@ -162,7 +197,6 @@
   let touchStartX = 0;
   let touchStartY = 0;
   let touchStartT = 0;
-  let touchStartTarget: EventTarget | null = null;
   let swipeEligible = false;
   let swipeLocked = false;
   let drawerDrag: DrawerDrag | null = null;
@@ -177,12 +211,11 @@
     if (touchDraggingActive || treeContext || treeActionModal) return;
     if (paletteOpen || settingsOpen || trashOpen || vaultModalOpen || attachmentMenu) return;
     const targetEl = e.target instanceof Element ? e.target : null;
-    if (targetEl?.closest(".format-pill, .menu-popover, .cm-wiki-completion")) return;
+    if (targetEl?.closest(".format-pill, .sci-calc, .menu-popover, .cm-wiki-completion")) return;
     if (isHorizontallyScrollable(targetEl)) return;
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;
     touchStartT = e.timeStamp;
-    touchStartTarget = e.target;
     swipeEligible = true;
   }
 
@@ -458,6 +491,7 @@
     }
     await save();
     if (dirty) return; // save failed: switching would discard the unsaved text
+    if (!(await closeStandalone())) return;
     try {
       const note = await call("note_read", { noteId: id });
       activeFormat = note.note.format;
@@ -470,7 +504,7 @@
       externalChanged = false;
       status = "Listo";
       error = "";
-      editorStore.viewMode = "edit";
+      editorStore.viewMode = editorStore.modeFor(id);
       stats = statsOf(note.content);
       if (!isDesktop) {
         sidebarOpen = false;
@@ -553,6 +587,7 @@
           content: initialContent,
           baseRev: note.rev,
         });
+        if (initialContent.startsWith("- [ ]")) editorStore.markChecklist(note.note.note_id);
       }
       await refresh();
       await openNote(note.note.note_id);
@@ -561,6 +596,140 @@
       const title = document.querySelector<HTMLTextAreaElement>(".cm-inline-title");
       title?.focus();
       title?.select();
+    } catch (e) {
+      error = formatError(e);
+    }
+  }
+
+  /**
+   * Opens the Markdown files handed over by the OS: a file inside a known vault opens that
+   * vault on the note; any other file is imported as a copy into the current vault.
+   */
+  async function openIncomingFiles(): Promise<void> {
+    if (!vault) return;
+    let files;
+    try {
+      files = await takeOpenedFiles();
+    } catch {
+      return;
+    }
+    for (const file of files) {
+      try {
+        const roots = file.path ? (await call("vault_list_profiles")).map((p) => p.path) : [];
+        const found = file.path ? locateInVault(file.path, roots) : null;
+        if (found) {
+          if (!samePath(found.root, vault.root)) {
+            await save();
+            if (dirty) return; // save failed: switching would discard the unsaved text
+            vault = await call("vault_open", { path: found.root });
+            clearActiveNoteState();
+          }
+          await refresh();
+          const note = notes.find((n) => n.path === found.rel);
+          if (note) {
+            await openNote(note.note_id);
+            continue;
+          }
+        }
+        await openStandalone(file);
+      } catch (e) {
+        error = formatError(e);
+      }
+    }
+  }
+
+  async function openStandalone(file: OpenedFile): Promise<void> {
+    await save();
+    if (dirty || !(await closeStandalone())) return;
+    standalone = file;
+    standaloneNonce += 1;
+    standaloneNotice = false;
+    const shown = await notifyOpenedFile(file.name, file.writable);
+    standaloneNotice = !shown;
+    editorStore.viewMode = file.writable ? "edit" : "reading";
+    stats = statsOf(file.content);
+    status = "Listo";
+    if (!isDesktop) {
+      sidebarOpen = false;
+      panelOpen = false;
+    }
+  }
+
+  function handleStandaloneChange(): void {
+    if (!standalone?.writable) return;
+    standaloneDirty = true;
+    status = "Editando…";
+    if (standaloneTimer !== undefined) window.clearTimeout(standaloneTimer);
+    standaloneTimer = window.setTimeout(() => void saveStandalone(), 500);
+    refreshStats();
+  }
+
+  async function saveStandalone(): Promise<void> {
+    if (standaloneTimer !== undefined) window.clearTimeout(standaloneTimer);
+    standaloneTimer = undefined;
+    const file = standalone;
+    if (!file || !standaloneDirty) return;
+    try {
+      standaloneDirty = false;
+      await saveOpenedFile(file, withNewlinesOf(file.content, currentEditor()?.getContent() ?? ""));
+      status = "Guardado";
+    } catch (e) {
+      standaloneDirty = true; // keep the edits: closeStandalone() refuses to drop them
+      error = formatError(e);
+      status = "Error al guardar";
+    }
+  }
+
+  /** Saves and leaves the standalone file; false when its edits could not be saved. */
+  async function closeStandalone(): Promise<boolean> {
+    if (!standalone) return true;
+    await saveStandalone();
+    if (standaloneDirty) return false;
+    dropStandalone();
+    return true;
+  }
+
+  function dropStandalone(): void {
+    standalone = null;
+    standaloneNotice = false;
+    clearOpenedFileNotice();
+  }
+
+  /** Copies the standalone file (with its edits) into the vault and opens the copy. */
+  async function importStandalone(): Promise<void> {
+    const file = standalone;
+    if (!file) return;
+    try {
+      const content = currentEditor()?.getContent() ?? file.content;
+      await saveStandalone();
+      // The same text imported before reopens its earlier copy instead of importing it twice.
+      const key = vault ? await importKey(vault.root, content) : "";
+      let prior: string | null = null;
+      try {
+        prior = key ? localStorage.getItem(key) : null;
+      } catch {
+        // storage unavailable: import as a new copy
+      }
+      await refresh();
+      let noteId = prior && notes.some((n) => n.note_id === prior) ? prior : null;
+      if (!noteId) {
+        const created = await call("note_create", {
+          kind: "markdown",
+          title: file.name,
+          folder: null,
+        });
+        await call("note_save", { noteId: created.note.note_id, content, baseRev: created.rev });
+        noteId = created.note.note_id;
+        try {
+          if (key) localStorage.setItem(key, noteId);
+        } catch {
+          // not remembered: importing the file again makes another copy
+        }
+        await refresh();
+      }
+      standaloneDirty = false;
+      dropStandalone();
+      await openNote(noteId);
     } catch (e) {
       error = formatError(e);
     }
@@ -657,18 +826,20 @@
   function toggleViewMode(): void {
     const next: ViewMode = editorStore.viewMode === "edit" ? "reading" : "edit";
     editorStore.viewMode = next;
+    if (!standalone && activeId) editorStore.rememberMode(activeId, next);
     currentEditor()?.setViewMode?.(next, settings.source_mode);
   }
 
   function onKeydown(e: KeyboardEvent): void {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    // Spanish frees Ctrl+K for italic (see markdownEngine), so the palette moves to Ctrl+P.
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === (lang === "es" ? "p" : "k")) {
       e.preventDefault();
       paletteOpen = true;
     }
   }
 
   /**
-   * Android back button / gesture: close the top-most open layer. Modals
+   * Android back button / gesture (and Esc): close the top-most open layer. Modals
    * register their own handlers (see `lib/backStack`); this one covers the
    * shell. Returning false lets Android leave the app.
    */
@@ -679,6 +850,7 @@
     if (treeContext) return ((treeContext = null), true);
     if (panelOpen) return ((panelOpen = false), true);
     if (!isDesktop && sidebarOpen) return ((sidebarOpen = false), true);
+    if (standalone) return (void closeStandalone(), true);
     if (activeId) {
       void save().then(() => {
         clearActiveNoteState();
@@ -693,8 +865,15 @@
 
   onMount(() => {
     const unlisten = listenUpdateNotificationTap();
+    // "edit" and "dismiss" just keep the file open where it is.
+    const unlistenNotice = listenOpenedFileNotice((action) => {
+      if (action === "import" && standalone) void importStandalone();
+    });
     void checkForUpdateIfDue();
-    return () => void unlisten.then((u) => u?.unregister());
+    return () => {
+      void unlisten.then((u) => u?.unregister());
+      void unlistenNotice.then((u) => u?.unregister());
+    };
   });
 
   onMount(() => {
@@ -713,11 +892,13 @@
     subscribe(listen<SyncStatusDto>("sync://status-changed", (e) => (syncStatus = e.payload)));
     subscribe(listen("vault://reconciled", () => vault && void refresh()));
     subscribe(listen<string[]>("vault-changed", (e) => vault && void onVaultChanged(e.payload)));
-    subscribe(listen(TauriEvent.WINDOW_SUSPENDED, () => void save()));
+    subscribe(listen(TauriEvent.WINDOW_SUSPENDED, () => void save().then(saveStandalone)));
     subscribe(listen(TauriEvent.WINDOW_RESUMED, () => vault && void refresh()));
+    subscribe(listen("notium://open-file", () => void openIncomingFiles()));
+    const onOpenFile = () => void openIncomingFiles();
     const onAttachmentMenu = () => (attachmentMenu = true);
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") void save();
+      if (document.visibilityState === "hidden") void save().then(saveStandalone);
     };
     updateViewport();
     window.visualViewport?.addEventListener("resize", updateViewport);
@@ -747,6 +928,8 @@
         status = "Error";
       }
       hideSplash();
+      // After the splash: a slow import must never leave the app on a blank screen.
+      void openIncomingFiles();
       try {
         syncStatus = await call("get_sync_status");
       } catch {
@@ -759,6 +942,7 @@
     window.addEventListener("touchend", onTouchEnd, { passive: true });
     window.addEventListener("touchcancel", onTouchEnd, { passive: true });
     window.addEventListener("notium:attachment-menu", onAttachmentMenu);
+    window.addEventListener("notium:open-file", onOpenFile);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       disposed = true;
@@ -769,6 +953,7 @@
       window.removeEventListener("touchend", onTouchEnd);
       window.removeEventListener("touchcancel", onTouchEnd);
       window.removeEventListener("notium:attachment-menu", onAttachmentMenu);
+      window.removeEventListener("notium:open-file", onOpenFile);
       document.removeEventListener("visibilitychange", onVisibility);
       window.visualViewport?.removeEventListener("resize", updateViewport);
     };
@@ -808,10 +993,8 @@
         </button>
       </div>
       <div class="ribbon-actions">
-        <button
-          class="ribbon-btn"
-          title={t("app.searchNotes")}
-          onclick={() => (paletteOpen = true)}><Icon name="search" size={18} /></button
+        <button class="ribbon-btn" title={t("app.searchNotes")} onclick={() => (paletteOpen = true)}
+          ><Icon name="search" size={18} /></button
         >
         <button
           class="ribbon-btn"
@@ -845,9 +1028,7 @@
         >
         <button
           class="ribbon-btn"
-          title={settingsStore.resolvedTheme === "light"
-            ? t("app.toDark")
-            : t("app.toLight")}
+          title={settingsStore.resolvedTheme === "light" ? t("app.toDark") : t("app.toLight")}
           onclick={toggleTheme}
           ><Icon
             name={settingsStore.resolvedTheme === "light" ? "moon" : "sun"}
@@ -934,7 +1115,16 @@
               >Sync…</span
             >{/if}
         </button>
-        {#if activeId}
+        {#if standalone}
+          <button
+            class="floating-btn"
+            onclick={() => void closeStandalone()}
+            aria-label={t("standalone.close")}
+            title={t("standalone.close")}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        {:else if activeId}
           <button
             class="floating-btn"
             onclick={toggleViewMode}
@@ -951,6 +1141,8 @@
             aria-label={t("app.more")}><Icon name="dots" size={18} /></button
           >
           {#if moreOpen}
+            <!-- Invisible scrim: a tap outside only closes the menu, it doesn't reach the note. -->
+            <div class="menu-scrim" role="presentation" onclick={() => (moreOpen = false)}></div>
             <div class="menu-popover">
               <button class="more-item" onclick={() => ((moreOpen = false), void renameNote())}
                 >{t("menu.renameNote")}</button
@@ -973,14 +1165,17 @@
                 >{editorStore.fullWidth ? t("menu.readingWidth") : t("menu.fullWidth")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), toggleTheme())}
-                >{settingsStore.resolvedTheme === "light" ? t("menu.darkTheme") : t("menu.lightTheme")}</button
+                >{settingsStore.resolvedTheme === "light"
+                  ? t("menu.darkTheme")
+                  : t("menu.lightTheme")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), openSyncSettings())}
                 >{t("menu.sync")}</button
               >
               <button
                 class="more-item"
-                onclick={() => ((moreOpen = false), (attachmentsModalOpen = true))}>{t("menu.attachments")}</button
+                onclick={() => ((moreOpen = false), (attachmentsModalOpen = true))}
+                >{t("menu.attachments")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), (trashOpen = true))}
                 >{t("menu.trash")}</button
@@ -1025,7 +1220,57 @@
       </div>
     {/if}
 
-    {#if activeId}
+    {#if standalone}
+      <div class="editor-body">
+        {#key standaloneNonce}
+          <MarkdownEditor
+            content={standalone.content}
+            viewMode={standalone.writable ? viewMode : "reading"}
+            sourceMode={settings.source_mode}
+            onChange={handleStandaloneChange}
+            onLinkActivate={() => {}}
+            onReady={(handle) => registerEditor("markdown", handle)}
+            onEditorDestroy={(handle) => unregisterEditor("markdown", handle)}
+          />
+        {/key}
+      </div>
+      {#if viewMode === "edit" && standalone.writable}
+        <div class="toolbar-anchor">
+          {#if sciCalc.open}<SciCalc />{:else}<Toolbar actions={editorStore.mainActions} />{/if}
+        </div>
+      {/if}
+      {#if standaloneNotice}
+        <section
+          class="opened-file-notice"
+          class:above-toolbar={viewMode === "edit" && standalone.writable}
+          aria-labelledby="opened-file-notice-title"
+          aria-live="polite"
+        >
+          <header>
+            <Icon name="file" size={16} />
+            <strong id="opened-file-notice-title">{t("standalone.noticeTitle")}</strong>
+            <button
+              class="opened-file-notice-close"
+              aria-label={t("common.close")}
+              onclick={() => (standaloneNotice = false)}><Icon name="x" size={14} /></button
+            >
+          </header>
+          <p>
+            {t(standalone.writable ? "standalone.outside" : "standalone.readOnly", {
+              name: standalone.name,
+            })}
+          </p>
+          <div class="opened-file-notice-actions">
+            {#if standalone.writable}
+              <button onclick={() => (standaloneNotice = false)}>{t("standalone.editHere")}</button>
+            {/if}
+            <button class="primary" onclick={() => void importStandalone()}
+              >{t("standalone.import")}</button
+            >
+          </div>
+        </section>
+      {/if}
+    {:else if activeId}
       <div class="editor-body">
         {#key loadNonce}
           <MarkdownEditor
@@ -1044,7 +1289,7 @@
 
       {#if viewMode === "edit"}
         <div class="toolbar-anchor">
-          <Toolbar actions={editorStore.mainActions} />
+          {#if sciCalc.open}<SciCalc />{:else}<Toolbar actions={editorStore.mainActions} />{/if}
         </div>
       {/if}
       {#if attachmentMenu}
@@ -1079,22 +1324,22 @@
         <Icon name="file" size={32} />
         <p>{t("app.empty")}</p>
       </div>
-      <div class="create-fab">
-        {#if createMenuOpen}
-          <button class="create-fab-option" onclick={() => void createNote()}>
-            <Icon name="file" size={18} /> {t("app.newMdNote")}
-          </button>
-          <button class="create-fab-option" onclick={() => void createNote(undefined, "- [ ] ")}>
-            <Icon name="checklist" size={18} /> Checklist
-          </button>
-        {/if}
+      <div class="create-fab" class:open={createMenuOpen}>
+        <button class="create-fab-option" onclick={() => void createNote()}>
+          <Icon name="file" size={18} />
+          {t("app.newMdNote")}
+        </button>
+        <button class="create-fab-option" onclick={() => void createNote(undefined, "- [ ] ")}>
+          <Icon name="checklist" size={18} /> Checklist
+        </button>
         <button
           class="create-fab-main"
           aria-label={createMenuOpen ? t("common.cancel") : t("app.newNote")}
           aria-expanded={createMenuOpen}
           onclick={() => (createMenuOpen = !createMenuOpen)}
         >
-          <Icon name={createMenuOpen ? "x" : "note-new"} size={22} />
+          <Icon name="note-new" size={22} />
+          <Icon name="x" size={22} />
         </button>
       </div>
     {/if}

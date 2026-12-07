@@ -7,7 +7,18 @@ import svelteConfig from "./svelte.config.js";
 
 // Flat config following the official eslint-plugin-svelte + typescript-eslint setup.
 export default ts.config(
-  { ignores: ["dist/", "dist-web/", "src/web/wasm/pkg/", "target/", "src-tauri/", "server/", "reference/", "node_modules/"] },
+  {
+    ignores: [
+      "dist/",
+      "dist-web/",
+      "src/web/wasm/pkg/",
+      "target/",
+      "src-tauri/",
+      "server/",
+      "reference/",
+      "node_modules/",
+    ],
+  },
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs.recommended,

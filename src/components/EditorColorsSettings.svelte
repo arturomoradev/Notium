@@ -98,7 +98,8 @@
               }}
             >
               <span class="ec-select-text" use:marquee
-                ><span class="marquee-inner">{th.name}{th.builtIn ? t("colors.builtIn") : ""}</span></span
+                ><span class="marquee-inner">{th.name}{th.builtIn ? t("colors.builtIn") : ""}</span
+                ></span
               >
             </button>
           {/each}
@@ -259,7 +260,7 @@
     overflow-y: auto;
     padding: 4px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 12px;
     background: var(--panel);
     box-shadow: var(--shadow);
   }
@@ -268,7 +269,7 @@
     width: 100%;
     padding: 6px 8px;
     border: none;
-    border-radius: 4px;
+    border-radius: 8px;
     background: transparent;
     color: var(--text);
     font: inherit;
@@ -284,7 +285,7 @@
     height: 30px;
     padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 8px;
     background: var(--panel-2);
     color: var(--text);
     font: inherit;
@@ -302,7 +303,7 @@
     height: 28px;
     padding: 0 2px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 8px;
     background: var(--panel-2);
     cursor: pointer;
   }
@@ -313,7 +314,7 @@
     width: 28px;
     height: 28px;
     border: 1px solid var(--border);
-    border-radius: 4px;
+    border-radius: 8px;
     background: transparent;
     color: var(--muted);
     cursor: pointer;

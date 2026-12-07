@@ -3,6 +3,7 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { call, readAttachment } from "../../../lib/ipc/commands";
 import { mdToPlainText } from "../../../lib/plainText";
 import { blockGap } from "./blockWidgets";
+import { imageElement } from "./imageActions";
 import { t } from "../../../lib/i18n";
 import {
   attachmentUrlCache,
@@ -104,16 +105,21 @@ export class NoteEmbedWidget extends WidgetType {
   }
 }
 
+export const isImagePath = (path: string): boolean => /\.(png|jpe?g|gif|webp|svg)$/i.test(path);
+
 export class AttachmentWidget extends WidgetType {
-  constructor(private readonly path: string) {
+  /** `source` is the embed's Markdown (`![[...]]`), needed to delete or replace an image. */
+  constructor(
+    private readonly path: string,
+    private readonly source = "",
+  ) {
     super();
   }
   eq(other: AttachmentWidget): boolean {
-    return other.path === this.path;
+    return other.path === this.path && other.source === this.source;
   }
   toDOM(view: EditorView): HTMLElement {
-    const imageFile = /\.(png|jpe?g|gif|webp|svg)$/i.test(this.path);
-    if (imageFile) {
+    if (isImagePath(this.path)) {
       const image = document.createElement("img");
       image.className = "cm-vault-image";
       image.alt = this.path.split("/").pop() ?? "Adjunto";
@@ -130,7 +136,12 @@ export class AttachmentWidget extends WidgetType {
         url.catch(() => attachmentUrlCache.delete(path));
       }
       void url.then((u) => (image.src = u)).catch(() => {});
-      return image;
+      const path = this.path;
+      return imageElement(view, image, {
+        source: this.source,
+        name: image.alt,
+        load: async () => new Blob([await readAttachment(path)], { type: imageMime(path) }),
+      });
     }
     const link = document.createElement("a");
     link.className = "cm-attachment-link";
@@ -158,11 +169,12 @@ export class ExternalImageWidget extends WidgetType {
   constructor(
     private readonly alt: string,
     private readonly src: string,
+    private readonly source = "",
   ) {
     super();
   }
   eq(other: ExternalImageWidget): boolean {
-    return other.alt === this.alt && other.src === this.src;
+    return other.alt === this.alt && other.src === this.src && other.source === this.source;
   }
   toDOM(view: EditorView): HTMLElement {
     const img = document.createElement("img");
@@ -171,7 +183,18 @@ export class ExternalImageWidget extends WidgetType {
     img.className = "cm-vault-image";
     img.decoding = "async";
     img.addEventListener("load", () => view.requestMeasure());
-    return img;
+    const src = this.src;
+    const file = decodeURIComponent(new URL(src).pathname.split("/").pop() || "");
+    return imageElement(view, img, {
+      source: this.source,
+      name: /\.[a-z0-9]{2,5}$/i.test(file) ? file : `${this.alt.trim() || "imagen"}.png`,
+      load: async () => {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      },
+      fallbackUrl: src,
+    });
   }
 }
 

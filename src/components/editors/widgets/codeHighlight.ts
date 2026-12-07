@@ -5,13 +5,23 @@ import { highlightCode, tags as t } from "@lezer/highlight";
 // Default markdown styling plus theme-aware code colours (later specs win per tag).
 export const noteHighlightStyle = HighlightStyle.define([
   ...defaultHighlightStyle.specs,
-  { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword], color: "var(--syn-keyword)" },
+  {
+    tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.operatorKeyword],
+    color: "var(--syn-keyword)",
+  },
   { tag: [t.string, t.special(t.string), t.regexp], color: "var(--syn-string)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--syn-number)" },
-  { tag: [t.comment, t.lineComment, t.blockComment], color: "var(--syn-comment)", fontStyle: "italic" },
+  {
+    tag: [t.comment, t.lineComment, t.blockComment],
+    color: "var(--syn-comment)",
+    fontStyle: "italic",
+  },
   { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "var(--syn-function)" },
   { tag: [t.typeName, t.className, t.namespace], color: "var(--syn-type)" },
-  { tag: [t.definition(t.variableName), t.propertyName, t.attributeName], color: "var(--syn-property)" },
+  {
+    tag: [t.definition(t.variableName), t.propertyName, t.attributeName],
+    color: "var(--syn-property)",
+  },
   { tag: [t.tagName, t.meta], color: "var(--syn-tag)" },
   { tag: [t.operator, t.punctuation, t.bracket], color: "var(--syn-punct)" },
 ]);

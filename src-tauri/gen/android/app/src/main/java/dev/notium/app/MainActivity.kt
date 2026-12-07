@@ -1,10 +1,12 @@
 package dev.notium.app
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -16,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
@@ -23,6 +26,62 @@ class MainActivity : TauriActivity() {
   private var targetRefreshRate = 120f
   private var activeWebView: WebView? = null
   private var pendingExportBytes: ByteArray? = null
+  private val openedFiles = mutableListOf<JSONObject>()
+  /** URIs opened with write permission: the only ones writeOpenedFile writes. */
+  private val writableUris = mutableSetOf<String>()
+
+  /** Queues a Markdown file sent with ACTION_VIEW and tells the web layer to open it. */
+  private fun queueOpenedFile(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_VIEW) return
+    val uri = intent.data ?: return
+    try {
+      val content = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
+      var name = "Markdown"
+      contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst() && !c.isNull(0)) name = c.getString(0)
+      }
+      name = name.replace(Regex("\\.(md|markdown|txt)$", RegexOption.IGNORE_CASE), "")
+      val text = String(content, Charsets.UTF_8)
+      // Many file managers grant read only; the web layer then shows the file read-only.
+      val granted = checkUriPermission(
+        uri, android.os.Process.myPid(), android.os.Process.myUid(),
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      // Text that does not round-trip (not UTF-8) would be corrupted by a write-back.
+      val writable = granted && text.toByteArray(Charsets.UTF_8).contentEquals(content)
+      if (writable) {
+        if (intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION != 0) {
+          try {
+            contentResolver.takePersistableUriPermission(
+              uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+          } catch (e: SecurityException) {
+            Log.w(tag, "No persistable permission for $uri", e)
+          }
+        }
+        synchronized(writableUris) { writableUris.add(uri.toString()) }
+      }
+      val file = JSONObject().apply {
+        put("path", JSONObject.NULL)
+        put("uri", uri.toString())
+        put("name", name)
+        put("content", text)
+        put("writable", writable)
+      }
+      synchronized(openedFiles) { openedFiles.add(file) }
+      activeWebView?.post {
+        activeWebView?.evaluateJavascript("window.dispatchEvent(new Event('notium:open-file'));", null)
+      }
+    } catch (e: Exception) {
+      Log.w(tag, "Cannot read opened file $uri", e)
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    queueOpenedFile(intent)
+  }
 
   // Wry's default back handling only walks WebView history, which this
   // single-page app does not use; back is routed to the web layer instead.
@@ -91,6 +150,41 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Writes edits back to a file opened with write permission; false when it cannot. */
+    @JavascriptInterface
+    fun writeOpenedFile(uri: String, content: String): Boolean {
+      if (synchronized(writableUris) { uri !in writableUris }) return false
+      return try {
+        contentResolver.openOutputStream(android.net.Uri.parse(uri), "wt")?.use {
+          it.write(content.toByteArray(Charsets.UTF_8))
+        } != null
+      } catch (e: Exception) {
+        Log.w(tag, "Cannot write opened file $uri", e)
+        false
+      }
+    }
+
+    /** Markdown files opened with Notium, as a JSON array of {path, uri, name, content, writable}; empties the queue. */
+    @JavascriptInterface
+    fun takeOpenedFiles(): String = synchronized(openedFiles) {
+      val out = JSONArray(openedFiles).toString()
+      openedFiles.clear()
+      out
+    }
+
+    /**
+     * Id of the notification whose body tap launched or resumed the app, or Int.MIN_VALUE; read once.
+     * The notification plugin's own tap event carries no id and is lost on a cold start.
+     */
+    @JavascriptInterface
+    fun takeNotificationTapId(): Int {
+      val i = intent ?: return Int.MIN_VALUE
+      // Keys set by tauri-plugin-notification's TauriNotificationManager.
+      if (i.getStringExtra("NotificationUserAction") != "tap") return Int.MIN_VALUE
+      i.removeExtra("NotificationUserAction")
+      return i.getIntExtra("NotificationId", Int.MIN_VALUE)
+    }
+
     /**
      * Paints the window background shown behind the transparent system bars and
      * picks dark or light bar icons to match. Accepts only `#rrggbb`.
@@ -119,6 +213,9 @@ class MainActivity : TauriActivity() {
     requestHighestRefreshRate()
     applySystemBarInsets()
     registerBackNavigation()
+    queueOpenedFile(intent)
+    SyncWorker.schedule(this)
+    SyncWorker.watchNetwork(applicationContext)
   }
 
   /**

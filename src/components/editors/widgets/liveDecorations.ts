@@ -6,9 +6,11 @@ import { editBlockEffect, editingBlockField, forceDecorationsEffect } from "./ca
 const PERSISTENT_LANGS = new Set(["mermaid", "math", "latex", "tex"]);
 import { isolateMarkdownFrontmatter } from "../markdownFormatting";
 import { BulletWidget, CheckboxWidget, NumberWidget } from "./listWidgets";
+import { imageProtection } from "./imageActions";
 import {
   AttachmentWidget,
   ExternalImageWidget,
+  isImagePath,
   MarkdownLinkWidget,
   NoteEmbedWidget,
   WikiLinkWidget,
@@ -157,7 +159,13 @@ export function buildLiveDecorations(
           for (let row = i + 1; row < last; row++) bodyLines.push(doc.line(row).text);
           decos.push(
             Decoration.replace({
-              widget: new MathWidget(start, bodyLines.join("\n"), true, doc.line(last).to, editable),
+              widget: new MathWidget(
+                start,
+                bodyLines.join("\n"),
+                true,
+                doc.line(last).to,
+                editable,
+              ),
               block: true,
             }).range(start, doc.line(last).to),
           );
@@ -328,6 +336,8 @@ export function buildLiveDecorations(
 
     const inlineFrom = occupied.length;
     const lineDecosFrom = decos.length;
+    // Images stay rendered while the caret touches them (see imageActions).
+    const images: [number, number][] = [];
 
     // 1. Inline code first so backtick-wrapped examples (`[[#Sección]]`, `$x$`, etc.) are protected
     addInlineMark(start, text, /`([^`\n]+?)`/g, 1, "cm-inline-code", decos, isOccupied, occupy);
@@ -345,10 +355,12 @@ export function buildLiveDecorations(
       const isAtt =
         /^attachments\//i.test(inner) ||
         /\.(png|jpe?g|gif|webp|svg|pdf|mp3|mp4|wav|zip)$/i.test(inner);
+      const image = isImagePath(inner);
       const widget = isAtt
-        ? new AttachmentWidget(inner)
+        ? new AttachmentWidget(inner, embedMatch[0])
         : new NoteEmbedWidget(inner, onLinkActivate);
-      decos.push(Decoration.replace({ widget }).range(start + localFrom, start + localTo));
+      if (image) images.push([localFrom, localTo]);
+      decos.push(Decoration.replace({ widget, image }).range(start + localFrom, start + localTo));
     }
 
     // 3. Wiki links `[[...]]`
@@ -376,9 +388,11 @@ export function buildLiveDecorations(
       const localTo = imageMatch.index + imageMatch[0].length;
       if (isOccupied(localFrom, localTo)) continue;
       occupy(localFrom, localTo);
+      images.push([localFrom, localTo]);
       decos.push(
         Decoration.replace({
-          widget: new ExternalImageWidget(imageMatch[1], imageMatch[2]),
+          widget: new ExternalImageWidget(imageMatch[1], imageMatch[2], imageMatch[0]),
+          image: true,
         }).range(start + localFrom, start + localTo),
       );
     }
@@ -446,6 +460,7 @@ export function buildLiveDecorations(
     if (col >= 0) {
       for (const [a, b] of occupied.slice(inlineFrom)) {
         if (col < a || col > b) continue;
+        if (images.some(([x, y]) => x === a && y === b)) continue;
         for (let k = decos.length - 1; k >= lineDecosFrom; k--) {
           const d = decos[k];
           if (d.from < d.to && d.from >= start + a && d.to <= start + b) decos.splice(k, 1);
@@ -484,5 +499,5 @@ export function makeLivePreviewField(
     },
     provide: (f) => EditorView.decorations.from(f),
   });
-  return [editingBlockField, field];
+  return [editingBlockField, field, imageProtection(field)];
 }

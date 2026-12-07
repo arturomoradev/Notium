@@ -10,6 +10,7 @@
 - [[Adjuntos]]
 - [[Vaults, papelera y copias de seguridad|Vaults-papelera-y-copias-de-seguridad]]
 - [[Ajustes]]
+- [[Temas personalizados]]
 
 **Sincronización y web**
 - [[Sincronización en la nube]]

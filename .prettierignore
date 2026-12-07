@@ -11,3 +11,5 @@ docs/
 *.md
 dist-web/
 src/web/wasm/pkg/
+# Google site verification: must stay byte-for-byte as Google issued it
+site/google*.html

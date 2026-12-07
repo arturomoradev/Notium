@@ -38,7 +38,9 @@ export function getSyncUiMeta(syncStatus: SyncStatusDto): {
         ? t("sync.tip.syncing")
         : syncStatus.state === "error"
           ? t("sync.tip.error", {
-              msg: syncStatus.last_error ? formatError(syncStatus.last_error) : t("sync.tip.unknown"),
+              msg: syncStatus.last_error
+                ? formatError(syncStatus.last_error)
+                : t("sync.tip.unknown"),
             })
           : syncStatus.state === "paused"
             ? t("sync.tip.paused")
@@ -139,7 +141,7 @@ export function folderOf(path: string): string {
 export function buildTree(
   list: NoteSummaryDto[],
   folderPaths: string[],
-  sortOrder: "az" | "modified" = "modified",
+  sortOrder: "az" | "za" = "az",
 ): FolderNode {
   const root: FolderNode = { name: "", path: "", folders: [], notes: [] };
   for (const folderPath of folderPaths) {
@@ -170,12 +172,9 @@ export function buildTree(
     node.notes.push(note);
   }
   const sort = (node: FolderNode): void => {
-    node.folders.sort((a, b) => a.name.localeCompare(b.name, "es"));
-    node.notes.sort((a, b) =>
-      sortOrder === "az"
-        ? a.title.localeCompare(b.title, "es")
-        : (b.updated_at ?? "").localeCompare(a.updated_at ?? ""),
-    );
+    const dir = sortOrder === "az" ? 1 : -1;
+    node.folders.sort((a, b) => dir * a.name.localeCompare(b.name, "es"));
+    node.notes.sort((a, b) => dir * a.title.localeCompare(b.title, "es"));
     node.folders.forEach(sort);
   };
   sort(root);

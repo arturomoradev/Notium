@@ -13,6 +13,9 @@ export type UpdateInfo = { version: string; url: string };
 
 const FREQ_KEY = "notium.updateCheck";
 const LAST_KEY = "notium.updateCheck.last";
+// The Android plugin (2.8.1) drops the notification's `extra` from tap events, so the URL lives here.
+const PENDING_KEY = "notium.updateCheck.pendingUrl";
+const NOTIFICATION_ID = 7302; // next to the opened-file notice's 7301
 const LATEST_URL = "https://api.github.com/repos/arturomoradev/Notium/releases/latest";
 const DAY = 86_400_000;
 const INTERVAL: Record<Exclude<UpdateFrequency, "manual">, number> = {
@@ -77,7 +80,13 @@ export function markUpdateSeen(): void {
 async function notifyUpdate(u: UpdateInfo): Promise<void> {
   const granted = (await isPermissionGranted()) || (await requestPermission()) === "granted";
   if (granted) {
+    try {
+      localStorage.setItem(PENDING_KEY, u.url);
+    } catch {
+      // Without storage the tap falls back to `extra` (desktop) or does nothing.
+    }
     sendNotification({
+      id: NOTIFICATION_ID,
       title: t("update.notify.title"),
       body: t("update.notify.body", { version: u.version }),
       extra: { url: u.url },
@@ -90,10 +99,26 @@ async function notifyUpdate(u: UpdateInfo): Promise<void> {
 /** Opens the release page when the update notification is tapped. Call once at startup. */
 export function listenUpdateNotificationTap(): Promise<{ unregister(): Promise<void> } | null> {
   if (!updateCheckSupported) return Promise.resolve(null);
+  const bridge = (window as unknown as { NotiumAndroid?: { takeNotificationTapId(): number } })
+    .NotiumAndroid;
+  // Android: the plugin event has no id and is lost on a cold start, so ask MainActivity which notification was tapped.
+  if (bridge) openPendingRelease(bridge.takeNotificationTapId() === NOTIFICATION_ID, undefined);
   return onAction((e) => {
-    const url = e.notification?.extra?.url;
-    if (e.actionId === "tap" && typeof url === "string") openExternal(url);
+    if (e.actionId !== "tap") return;
+    if (bridge) openPendingRelease(bridge.takeNotificationTapId() === NOTIFICATION_ID, undefined);
+    else openPendingRelease(true, e.notification?.extra?.url);
   }).catch(() => null);
+}
+
+function openPendingRelease(tapped: boolean, url: unknown): void {
+  if (!tapped) return;
+  try {
+    url ??= localStorage.getItem(PENDING_KEY);
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Storage unavailable: only `extra` can help.
+  }
+  if (typeof url === "string") openExternal(url);
 }
 
 /** Runs the check only when the chosen period has passed and notifies; never throws. */

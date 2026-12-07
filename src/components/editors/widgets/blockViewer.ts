@@ -1,11 +1,11 @@
 import { EditorView } from "@codemirror/view";
-import { icons } from "../../../lib/icons";
+import { ICON_VIEWBOX, icons } from "../../../lib/icons";
 import { pushBackHandler } from "../../../lib/backStack";
 import { editBlockEffect } from "./caches";
 import { t } from "../../../lib/i18n";
 
 const svgIcon = (name: string) =>
-  `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+  `<svg viewBox="${ICON_VIEWBOX}" width="15" height="15" fill="currentColor" aria-hidden="true">${icons[name]}</svg>`;
 
 export function iconButton(icon: string, title: string, onClick: () => void): HTMLButtonElement {
   const b = document.createElement("button");
@@ -84,13 +84,19 @@ type SavePicker = (opts: unknown) => Promise<{
  * Android: system "save as" via the native bridge; PC (WebView2): file picker, opened before
  * rendering because it needs the click's user activation; plain browsers: a download.
  */
-async function saveBlob(filename: string, render: () => Promise<Blob>): Promise<void> {
+export async function saveFile(filename: string, render: () => Promise<Blob>): Promise<void> {
   const w = window as unknown as {
     NotiumAndroid?: { saveImageDocument?: (name: string, base64: string) => void };
     showSaveFilePicker?: SavePicker;
   };
+  const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase() ?? "png";
   if (w.NotiumAndroid?.saveImageDocument) {
-    const blob = await render();
+    let blob = await render();
+    // The native "save as" creates PNG documents.
+    if (blob.type !== "image/png") {
+      blob = await toPng(blob);
+      filename = filename.replace(/\.[a-z0-9]+$/i, "") + ".png";
+    }
     const base64 = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve((reader.result as string).split(",")[1] ?? "");
@@ -105,7 +111,11 @@ async function saveBlob(filename: string, render: () => Promise<Blob>): Promise<
     try {
       handle = await w.showSaveFilePicker({
         suggestedName: filename,
-        types: [{ description: t("block.png"), accept: { "image/png": [".png"] } }],
+        types: [
+          ext === "png"
+            ? { description: t("block.png"), accept: { "image/png": [".png"] } }
+            : { description: t("image.file"), accept: { [mimeOf(ext)]: [`.${ext}`] } },
+        ],
       });
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
@@ -124,6 +134,30 @@ async function saveBlob(filename: string, render: () => Promise<Blob>): Promise<
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function mimeOf(ext: string): string {
+  if (ext === "svg") return "image/svg+xml";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  return `image/${ext}`;
+}
+
+async function toPng(blob: Blob): Promise<Blob> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth || 1;
+    canvas.height = img.naturalHeight || 1;
+    canvas.getContext("2d")!.drawImage(img, 0, 0);
+    const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error(t("block.renderFailed"));
+    return png;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 const attrSafe = (s: string) => s.replace(/"/g, "'");
@@ -175,7 +209,7 @@ async function mathCss(): Promise<string> {
 
 /** Saves an SVG diagram or an HTML formula as a PNG. */
 export function exportImage(source: Element, name: string): Promise<void> {
-  return saveBlob(`${name}.png`, () => renderPng(source));
+  return saveFile(`${name}.png`, () => renderPng(source));
 }
 
 async function renderPng(source: Element): Promise<Blob> {
@@ -223,8 +257,15 @@ async function renderPng(source: Element): Promise<Blob> {
   return png;
 }
 
-/** Full-screen view of a diagram or formula with wheel/pinch zoom and drag to pan. */
-export function openLightbox(source: Element): void {
+export interface LightboxAction {
+  icon: string;
+  title: string;
+  /** Receives the function that closes the viewer. */
+  run: (close: () => void) => void;
+}
+
+/** Full-screen view of a diagram, formula or image with wheel/pinch zoom and drag to pan. */
+export function openLightbox(source: Element, actions: LightboxAction[] = []): void {
   const overlay = document.createElement("div");
   overlay.className = "cm-lightbox";
   overlay.setAttribute("role", "dialog");
@@ -233,6 +274,11 @@ export function openLightbox(source: Element): void {
   stage.className = "cm-lightbox-stage";
   const clone = source.cloneNode(true) as Element;
   if (clone instanceof SVGSVGElement) clone.removeAttribute("style");
+  if (clone instanceof HTMLImageElement) {
+    stage.classList.add("cm-lightbox-stage-image");
+    clone.className = "";
+    clone.draggable = false;
+  }
   stage.append(clone);
 
   const bar = document.createElement("div");
@@ -270,6 +316,7 @@ export function openLightbox(source: Element): void {
     label,
     iconButton("plus", t("block.zoomIn"), () => zoomBy(1.25)),
     iconButton("restore", t("block.zoomReset"), reset),
+    ...actions.map((a) => iconButton(a.icon, a.title, () => a.run(close))),
     iconButton("x", t("common.close"), () => close()),
   );
   overlay.append(stage, bar);
@@ -339,6 +386,7 @@ export function openLightbox(source: Element): void {
     return true;
   });
   function close() {
+    if (!overlay.isConnected) return;
     overlay.remove();
     window.removeEventListener("keydown", onKey, true);
     popBack();

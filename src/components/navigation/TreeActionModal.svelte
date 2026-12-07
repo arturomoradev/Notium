@@ -1,5 +1,6 @@
 <script lang="ts">
   import { call } from "../../lib/ipc/commands";
+  import Icon from "../editors/Icon.svelte";
   import { invalidateEmbedCache } from "../editors/markdownEngine";
   import LinkRepairModal from "../modals/LinkRepairModal.svelte";
   import {
@@ -350,8 +351,10 @@
               {t("tree.moveFolderVault")}
             {/if}
           </h2>
-          <button class="icon-btn" onclick={() => onSetActionModal(null)} aria-label={t("common.close")}
-            >✕</button
+          <button
+            class="icon-btn"
+            onclick={() => onSetActionModal(null)}
+            aria-label={t("common.close")}><Icon name="x" size={20} /></button
           >
         </div>
 
@@ -359,7 +362,9 @@
           {#if treeActionModal.kind === "create-folder"}
             <label class="setting-label" for="create-folder-input">
               <strong
-                >{treeActionModal.parentFolder ? t("tree.subfolderName") : t("tree.folderName")}</strong
+                >{treeActionModal.parentFolder
+                  ? t("tree.subfolderName")
+                  : t("tree.folderName")}</strong
               >
             </label>
             <input

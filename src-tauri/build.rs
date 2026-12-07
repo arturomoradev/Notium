@@ -49,6 +49,8 @@ fn main() {
             "configure_sync_server",
             "pause_sync",
             "resume_sync",
+            "autostart_get",
+            "autostart_set",
         ]),
     ))
     .expect("failed to run tauri-build");
