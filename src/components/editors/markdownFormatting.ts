@@ -1,3 +1,12 @@
+import {
+  isDelimiterRow,
+  isFormula,
+  isTableLine,
+  shiftFormula,
+  tableCellRanges,
+  type StructureChange,
+} from "./calc/tableCalc.ts";
+
 export interface MarkdownEdit {
   doc: string;
   anchor: number;
@@ -107,6 +116,83 @@ export function stitchMarkdownFrontmatter(existing: string, body: string, id: st
 export type MarkdownTableOperation =
   "add-row" | "add-column" | "delete-row" | "delete-column" | "delete-table";
 
+export { tableCellRanges };
+
+/** The table under `position`: its lines, the cell (line, column) and that cell's text span. */
+export function tableAt(
+  doc: string,
+  position: number,
+): {
+  lines: string[];
+  rows: string[];
+  first: number;
+  last: number;
+  row: number;
+  col: number;
+  cellFrom: number;
+  cellTo: number;
+} | null {
+  const lines = doc.split("\n");
+  let start = 0;
+  let row = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (position >= start && position <= start + lines[i].length) {
+      row = i;
+      break;
+    }
+    start += lines[i].length + 1;
+  }
+  if (row < 0 || !isTableLine(lines[row])) return null;
+  let first = row;
+  let last = row;
+  while (first > 0 && isTableLine(lines[first - 1])) first--;
+  while (last + 1 < lines.length && isTableLine(lines[last + 1])) last++;
+  const ranges = tableCellRanges(lines[row]);
+  const local = position - start;
+  let col = ranges.findIndex(([, b]) => local <= b);
+  if (col < 0) col = Math.max(0, ranges.length - 1);
+  const [a, b] = ranges[col] ?? [0, 0];
+  return {
+    lines,
+    rows: lines.slice(first, last + 1),
+    first,
+    last,
+    row,
+    col,
+    cellFrom: start + a,
+    cellTo: start + b,
+  };
+}
+
+const isDelimiterLine = isDelimiterRow;
+
+/**
+ * Rewrites the formulas of a table's lines for a row/column that is about to be inserted or
+ * deleted (see `shiftFormula`), so they keep pointing at the same cells.
+ */
+function shiftTableFormulas(table: string[], sep: number, change: StructureChange): void {
+  table.forEach((line, i) => {
+    if (i === sep || !line.includes("=")) return;
+    const row = sep >= 0 && i > sep ? i - 1 : i;
+    const ranges = tableCellRanges(line);
+    let out = line;
+    for (let col = ranges.length - 1; col >= 0; col--) {
+      const [a, b] = ranges[col];
+      const cell = line.slice(a, b);
+      if (!isFormula(cell)) continue;
+      const shifted = shiftFormula(cell.trim(), change, { row, col });
+      if (shifted !== cell.trim()) out = out.slice(0, a) + ` ${shifted} ` + out.slice(b);
+    }
+    table[i] = out;
+  });
+}
+
+/**
+ * Adds or removes a row/column of the table under `position`, like a word processor:
+ * the new row goes below the current one (below the header when on it), the new column to the
+ * right of the current one, and the caret lands in a cell of the result. Deleting the header row
+ * promotes the first body row. `null` when `position` isn't in a table or nothing can change.
+ */
 export function editMarkdownTable(
   doc: string,
   position: number,
@@ -122,50 +208,77 @@ export function editMarkdownTable(
   const row = starts.findIndex(
     (start, i) => position >= start && position <= start + lines[i].length,
   );
-  if (row < 0 || !lines[row].trimStart().startsWith("|")) return null;
+  if (row < 0 || !isTableLine(lines[row])) return null;
   let first = row;
   let last = row;
-  while (first > 0 && lines[first - 1].trimStart().startsWith("|")) first--;
-  while (last + 1 < lines.length && lines[last + 1].trimStart().startsWith("|")) last++;
+  while (first > 0 && isTableLine(lines[first - 1])) first--;
+  while (last + 1 < lines.length && isTableLine(lines[last + 1])) last++;
+
   const table = lines.slice(first, last + 1);
-  const separator = (line: string) => /^\s*\|?\s*:?-{3,}/.test(line);
-  const split = (line: string) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
-  const join = (cells: string[]) => `|${cells.join("|")}|`;
-  const cursorRow = row - first;
-  const rowCells = split(lines[row]);
-  const cursorColumn = Math.max(
-    0,
-    lines[row].slice(0, position - starts[row]).split("|").length - 2,
-  );
+  const cells = (line: string) => tableCellRanges(line).map(([a, b]) => line.slice(a, b));
+  const join = (values: string[]) => `|${values.join("|")}|`;
+  const sep = table.findIndex(isDelimiterLine);
+  const width = Math.max(1, ...table.map((line) => tableCellRanges(line).length));
+  const local = position - starts[row];
+  const ranges = tableCellRanges(lines[row]);
+  let col = ranges.findIndex(([, b]) => local <= b);
+  if (col < 0) col = Math.max(0, ranges.length - 1);
+  // The delimiter row stands for the header in every operation.
+  let cursor = row - first;
+  if (cursor === sep) cursor = 0;
+  const bodyStart = sep >= 0 ? sep + 1 : 1;
+  let caretRow = cursor;
+  let caretCol = col;
+
+  const gridRow = (line: number) => (sep >= 0 && line > sep ? line - 1 : line);
   if (operation === "add-row") {
-    const index = Math.max(table.findIndex(separator) + 1, table.length);
-    table.splice(index, 0, join(Array.from({ length: rowCells.length }, () => "  ")));
+    const at = cursor < bodyStart ? bodyStart : cursor + 1;
+    shiftTableFormulas(table, sep, { axis: "row", at: gridRow(at), delta: 1 });
+    table.splice(at, 0, join(Array.from({ length: width }, () => "  ")));
+    caretRow = at;
   } else if (operation === "add-column") {
+    shiftTableFormulas(table, sep, { axis: "col", at: col + 1, delta: 1 });
     table.forEach((line, i) => {
-      const values = split(line);
-      values.push(separator(line) ? " --- " : "  ");
+      const values = cells(line);
+      while (values.length < width) values.push(i === sep ? " --- " : "  ");
+      values.splice(col + 1, 0, i === sep ? " --- " : "  ");
       table[i] = join(values);
     });
+    caretCol = col + 1;
   } else if (operation === "delete-row") {
-    if (table.length <= 2 || cursorRow === 0 || separator(lines[row])) return null;
-    table.splice(cursorRow, 1);
+    if (table.length <= bodyStart) return null; // only the header is left
+    shiftTableFormulas(table, sep, { axis: "row", at: gridRow(cursor), delta: -1 });
+    if (cursor === 0) {
+      // Deleting the header: the first body row takes its place.
+      table[0] = table[bodyStart];
+      table.splice(bodyStart, 1);
+    } else {
+      table.splice(cursor, 1);
+      caretRow = cursor < table.length ? cursor : table.length - 1;
+      if (caretRow === sep) caretRow = 0;
+    }
   } else if (operation === "delete-column") {
-    if (rowCells.length <= 1) return null;
+    if (width <= 1) return null;
+    shiftTableFormulas(table, sep, { axis: "col", at: col, delta: -1 });
     table.forEach((line, i) => {
-      table[i] = join(
-        split(line).filter(
-          (_cell, column) => column !== Math.min(cursorColumn, split(line).length - 1),
-        ),
-      );
+      const values = cells(line);
+      if (col < values.length) values.splice(col, 1);
+      table[i] = join(values);
     });
+    caretCol = Math.min(col, width - 2);
   } else {
-    table.splice(0, table.length);
+    lines.splice(first, last - first + 1);
+    const result = lines.join("\n");
+    const at = Math.min(result.length, starts[first]);
+    return { doc: result, anchor: at, head: at };
   }
+
   lines.splice(first, last - first + 1, ...table);
   const result = lines.join("\n");
-  return {
-    doc: result,
-    anchor: Math.min(result.length, starts[first] + Math.max(0, position - starts[row])),
-    head: Math.min(result.length, starts[first] + Math.max(0, position - starts[row])),
-  };
+  let caretLine = starts[first];
+  for (let i = 0; i < caretRow; i++) caretLine += table[i].length + 1;
+  const target = tableCellRanges(table[caretRow])[caretCol];
+  const caret = caretLine + (target ? target[0] + 1 : 1);
+  const at = Math.min(result.length, caret);
+  return { doc: result, anchor: at, head: at };
 }

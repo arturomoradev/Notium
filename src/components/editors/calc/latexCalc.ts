@@ -137,6 +137,16 @@ for (const n of TEXT_NAMES) PRIMARY_COMMANDS.add(n);
 /** Values of the variables defined earlier in the note, by normalised name (`v_0`, `\alpha`, `precio`). */
 export type CalcScope = ReadonlyMap<string, Quantity>;
 
+/** The scope name of a table cell: `ventas!D5`, whatever the case or `$` it was written with. */
+export function tableCellName(table: string, col: string, row: string): string {
+  return `${table.toLowerCase()}!${col.toUpperCase()}${Number(row)}`;
+}
+
+/** A plain number for the scope, from its decimal text (`"1234.5"`). */
+export function plainQuantity(decimal: string): Quantity {
+  return { si: new D(decimal), unit: null };
+}
+
 const plain = (si: Dec): Quantity => ({ si, unit: null });
 /** The number in a quantity that must have no unit (function arguments, exponents, factorials). */
 function bare(q: Quantity): Dec {
@@ -205,15 +215,17 @@ class Parser {
       this.i += cmd.length + 1;
     } else if (cmd && TEXT_NAMES.has(cmd)) {
       this.i += cmd.length + 1;
-      const m = /^\s*\{\s*([a-zA-Z\u00C0-\u024F][\w\u00C0-\u024F]*)\s*\}/.exec(
-        this.s.slice(this.i),
-      );
+      // `\text{precio}`, or a cell of a named table of the note: `\text{ventas!D5}`.
+      const m =
+        /^\s*\{\s*([a-zA-Z\u00C0-\u024F][\w\u00C0-\u024F]*)(?:!\$?([a-zA-Z]{1,3})\$?([0-9]{1,6}))?\s*\}/.exec(
+          this.s.slice(this.i),
+        );
       if (!m) {
         this.i = start;
         return null;
       }
       this.i += m[0].length;
-      name = m[1];
+      name = m[2] ? tableCellName(m[1], m[2], m[3]) : m[1];
     } else {
       return null;
     }

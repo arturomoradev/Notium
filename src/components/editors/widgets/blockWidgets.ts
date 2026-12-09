@@ -1,7 +1,20 @@
+import { redo, undo } from "@codemirror/commands";
 import { EditorView, WidgetType } from "@codemirror/view";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { t } from "../../../lib/i18n";
+import { lang, t } from "../../../lib/i18n";
+import { tableCellRanges, wrapMarkdownSelection } from "../markdownFormatting";
+
+export { tableCellRanges };
+import { calcMode } from "../calc/calcSetting";
+import {
+  autoSumFormula,
+  evaluateTable,
+  parseCellNumber,
+  tableGrid,
+  type CellResult,
+} from "../calc/tableCalc";
+import { formulaAssist } from "./tableFormulaAssist";
 import { calloutCollapsedState } from "./caches";
 import { codeLanguageLabel, renderHighlightedCode } from "./codeHighlight";
 import { addEditButton, addViewerActions, openBlockSource } from "./blockViewer";
@@ -62,22 +75,69 @@ export function appendInlineMarkdown(parent: HTMLElement, text: string): void {
   parent.append(text.slice(last));
 }
 
-/** `[from, to)` of each cell in a table row, without the outer pipes; `\|` is a literal pipe. */
-export function tableCellRanges(line: string): [number, number][] {
-  const cuts = [...line.matchAll(/(?<!\\)\|/g)].map((m) => m.index);
-  const edges = [-1, ...cuts, line.length];
-  const ranges: [number, number][] = [];
-  for (let k = 0; k < edges.length - 1; k++) ranges.push([edges[k] + 1, edges[k + 1]]);
-  if (cuts.length && /^\s*\|/.test(line)) ranges.shift();
-  if (cuts.length && /(?<!\\)\|\s*$/.test(line) && ranges.length) ranges.pop();
-  return ranges;
-}
-
 const cellText = (line: string, [a, b]: [number, number]) => line.slice(a, b).trim();
 
-function renderCell(cell: HTMLElement, raw: string): void {
+function renderCell(cell: HTMLElement, raw: string, result?: CellResult): void {
   cell.replaceChildren();
+  cell.classList.remove("cm-cell-formula", "cm-cell-error");
+  cell.removeAttribute("title");
+  // Amounts never wrap mid-number (see `.cm-cell-number`); either decimal style counts.
+  const numeric =
+    (result?.formula && result.display !== null) ||
+    (raw.length <= 24 && (parseCellNumber(raw, "es") ?? parseCellNumber(raw, "en")) !== null);
+  cell.classList.toggle("cm-cell-number", numeric);
+  if (result?.formula && result.display !== null) {
+    // The file keeps the formula; only the value is shown. Hover shows the formula.
+    cell.classList.add("cm-cell-formula");
+    if (result.value.kind === "error") cell.classList.add("cm-cell-error");
+    cell.title = raw.replace(/\\\|/g, "|");
+    cell.textContent = result.display;
+    return;
+  }
   appendInlineMarkdown(cell, raw.replace(/\\\|/g, "|"));
+}
+
+const isDelimiterRow = (raw: string) => /^\s*\|?\s*:?-{3,}/.test(raw);
+
+/** Column alignments from the `| :--- | :---: | ---: |` row. */
+function columnAligns(rows: string[]): (string | null)[] {
+  const delimiter = rows.find(isDelimiterRow);
+  if (!delimiter) return [];
+  return tableCellRanges(delimiter).map(([a, b]) => {
+    const d = delimiter.slice(a, b).trim();
+    const left = d.startsWith(":");
+    const right = d.endsWith(":");
+    return left && right ? "center" : right ? "right" : left ? "left" : null;
+  });
+}
+
+/**
+ * Spreadsheet values for a table, keyed by the row index in `rows` (delimiter row included).
+ * The header is row 1 in A1 notation, the first body row is row 2, as the table is shown.
+ */
+/** What a table's formulas can see beyond its own cells. */
+export interface TableWidgetContext {
+  /** Its own name (`^ventas` under it). */
+  name?: string;
+  /** The note's named tables, when a formula refers to one (`ventas!B2`). */
+  tables?: ReadonlyMap<string, string[][]>;
+  /** Those tables as text, so the widget redraws when one of them changes. */
+  deps: string;
+}
+
+// The latest context of each rendered table, for the cell editor (its handlers outlive widgets).
+const wrapContext = new WeakMap<HTMLElement, TableWidgetContext>();
+
+function tableResults(
+  rows: string[],
+  ctx: TableWidgetContext = { deps: "" },
+): Map<number, CellResult[]> | null {
+  if (calcMode() === "off") return null;
+  const kept = rows.map((raw, i) => [raw, i] as const).filter(([raw]) => !isDelimiterRow(raw));
+  const grid = kept.map(([raw]) => tableCellRanges(raw).map((r) => cellText(raw, r)));
+  if (!grid.some((cells) => cells.some((c) => /^=(?!=)/.test(c)))) return null;
+  const results = evaluateTable(grid, lang, { name: ctx.name, tables: ctx.tables });
+  return new Map(kept.map(([, i], k) => [i, results[k]]));
 }
 
 /**
@@ -90,14 +150,24 @@ export class MarkdownTableWidget extends WidgetType {
     private readonly to: number,
     private readonly rows: string[],
     private readonly editable: boolean,
+    private readonly ctx: TableWidgetContext = { deps: "" },
   ) {
     super();
   }
+  private readonly calc = calcMode() !== "off";
   eq(other: MarkdownTableWidget): boolean {
-    return other.editable === this.editable && other.rows.join("\n") === this.rows.join("\n");
+    return (
+      other.editable === this.editable &&
+      other.calc === this.calc &&
+      other.ctx.name === this.ctx.name &&
+      other.ctx.deps === this.ctx.deps &&
+      other.rows.join("\n") === this.rows.join("\n")
+    );
   }
   private shape(): string {
-    return `${this.editable}:` + this.rows.map((r) => tableCellRanges(r).length).join(",");
+    // Alignments too: they are set when the cells are built, not when they are refreshed.
+    const counts = this.rows.map((r) => tableCellRanges(r).length).join(",");
+    return `${this.editable}:${counts}:${columnAligns(this.rows).join(",")}`;
   }
   toDOM(view: EditorView): HTMLElement {
     const wrap = document.createElement("div");
@@ -105,21 +175,29 @@ export class MarkdownTableWidget extends WidgetType {
     wrap.dataset.shape = this.shape();
     const table = document.createElement("table");
     table.className = "cm-rendered-table";
+    wrapContext.set(wrap, this.ctx);
+    wrap.dataset.sep = String(this.rows.findIndex(isDelimiterRow));
+    const results = tableResults(this.rows, this.ctx);
+    const aligns = columnAligns(this.rows);
     this.rows.forEach((raw, rowIndex) => {
-      if (/^\s*\|?\s*:?-{3,}/.test(raw)) return;
+      if (isDelimiterRow(raw)) return;
       const tr = document.createElement("tr");
       tableCellRanges(raw).forEach((range, col) => {
         const cell = document.createElement(rowIndex === 0 ? "th" : "td");
         cell.dataset.row = String(rowIndex);
         cell.dataset.col = String(col);
-        renderCell(cell, cellText(raw, range));
+        if (aligns[col]) cell.dataset.align = aligns[col]!;
+        renderCell(cell, cellText(raw, range), results?.get(rowIndex)?.[col]);
         if (this.editable) makeCellEditable(view, wrap, cell);
         tr.appendChild(cell);
       });
       table.appendChild(tr);
     });
     wrap.appendChild(table);
+    wrap.addEventListener("wheel", (e) => wheelScrollsTable(wrap, e), { passive: false });
     const block = blockGap(wrap);
+    const nameBox = tableNameBox(view, wrap, this.ctx.name ?? "", this.editable);
+    if (nameBox) block.insertBefore(nameBox, wrap);
     if (this.editable) {
       block.classList.add("cm-table-block");
       addEditButton(block, () => openBlockSource(view, wrap, this.to - this.from));
@@ -130,17 +208,160 @@ export class MarkdownTableWidget extends WidgetType {
   updateDOM(dom: HTMLElement): boolean {
     const wrap = dom.querySelector<HTMLElement>(".cm-table-wrap");
     if (!wrap || wrap.dataset.shape !== this.shape()) return false;
+    // Every non-focused cell is redrawn: a formula elsewhere may depend on the edited one.
+    wrapContext.set(wrap, this.ctx);
+    const nameInput = dom.querySelector<HTMLInputElement>(".cm-table-name-input");
+    if (nameInput && document.activeElement !== nameInput) {
+      setNameValue(nameInput, this.ctx.name ?? "");
+    }
+    const results = tableResults(this.rows, this.ctx);
     for (const cell of Array.from(wrap.querySelectorAll<HTMLElement>("th, td"))) {
       if (cell.contains(document.activeElement)) continue;
-      const raw = this.rows[Number(cell.dataset.row)];
-      renderCell(cell, cellText(raw, tableCellRanges(raw)[Number(cell.dataset.col)]));
+      const row = Number(cell.dataset.row);
+      const col = Number(cell.dataset.col);
+      const raw = this.rows[row];
+      renderCell(cell, cellText(raw, tableCellRanges(raw)[col]), results?.get(row)?.[col]);
     }
     return true;
   }
   ignoreEvent(event: Event): boolean {
     // Typing and clicks inside a cell belong to the cell, not to CodeMirror.
-    return (event.target as Element | null)?.closest?.("th, td, .cm-block-action") != null;
+    return (
+      (event.target as Element | null)?.closest?.("th, td, .cm-block-action, .cm-table-name-box") !=
+      null
+    );
   }
+}
+
+const NAME_LINE_RE = /^\s*\^[\p{L}_][\p{L}\p{N}_]*\s*$/u;
+
+/** Letters, digits and `_`, not starting with a digit: what `name!B2` can refer to. */
+function cleanTableName(text: string): string {
+  return text
+    .trim()
+    .replace(/\s+/g, "_")
+    .replace(/[^\p{L}\p{N}_]/gu, "")
+    .replace(/^\p{N}+/u, "");
+}
+
+function setNameValue(input: HTMLInputElement, name: string): void {
+  input.value = name;
+  sizeNameInput(input);
+}
+
+/** Small and quiet while the table has no name; a little bigger once it has one. */
+function sizeNameInput(input: HTMLInputElement): void {
+  const empty = input.value === "";
+  input.classList.toggle("is-empty", empty);
+  input.size = Math.max(1, (empty ? input.placeholder : input.value).length);
+}
+
+/**
+ * The box above the table where it gets its name. The name is stored, as Obsidian does, as a
+ * block id (`^ventas`) on the line under the table; that line is hidden in the live preview.
+ */
+function tableNameBox(
+  view: EditorView,
+  wrap: HTMLElement,
+  name: string,
+  editable: boolean,
+): HTMLElement | null {
+  if (!editable && !name) return null;
+  const box = document.createElement("div");
+  box.className = "cm-table-name-box";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "cm-table-name-input";
+  input.spellcheck = false;
+  input.autocomplete = "off";
+  input.placeholder = t("table.name-placeholder");
+  input.title = t("table.name-title");
+  input.setAttribute("aria-label", t("table.name-placeholder"));
+  input.readOnly = !editable;
+  setNameValue(input, name);
+  let saved = name;
+  input.addEventListener("focus", () => {
+    saved = wrapContext.get(wrap)?.name ?? "";
+  });
+  input.addEventListener("input", () => {
+    const clean = cleanTableName(input.value.replace(/^\s+/, "")) + (/\s$/.test(input.value) ? "_" : "");
+    if (clean !== input.value) input.value = clean;
+    sizeNameInput(input);
+  });
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      e.preventDefault();
+      input.blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setNameValue(input, saved);
+      input.blur();
+    }
+  });
+  input.addEventListener("blur", () => {
+    // Leaving the window keeps the text as it is; it is saved when the box really loses focus.
+    if (!document.hasFocus() && document.activeElement === input) return;
+    const next = cleanTableName(input.value).toLowerCase();
+    setNameValue(input, next);
+    if (next !== saved) renameTable(view, wrap, saved, next);
+  });
+  box.appendChild(input);
+  return box;
+}
+
+/** Writes, changes or removes the `^name` line under the table, and moves `old!B2` refs along. */
+function renameTable(view: EditorView, wrap: HTMLElement, from: string, to: string): void {
+  const doc = view.state.doc;
+  let last = doc.lineAt(view.posAtDOM(wrap)).number;
+  while (last < doc.lines && doc.line(last + 1).text.trimStart().startsWith("|")) last++;
+  const end = doc.line(last).to;
+  let nameLine: { from: number; to: number } | null = null;
+  for (const n of [last + 1, last + 2]) {
+    if (n > doc.lines) break;
+    const line = doc.line(n);
+    if (NAME_LINE_RE.test(line.text)) {
+      nameLine = line;
+      break;
+    }
+    if (line.text.trim() !== "") break;
+  }
+  const changes: { from: number; to: number; insert: string }[] = [];
+  if (nameLine) {
+    changes.push(
+      to
+        ? { from: nameLine.from, to: nameLine.to, insert: `^${to}` }
+        : { from: end, to: nameLine.to, insert: "" },
+    );
+  } else if (to) {
+    changes.push({ from: end, to: end, insert: `\n^${to}` });
+  }
+  if (from && to) {
+    // References in tables and in LaTeX (`\text{old!B2}`) follow the new name.
+    const ref = new RegExp(`(^|[^\\p{L}\\p{N}_])${from}!`, "giu");
+    for (let n = 1; n <= doc.lines; n++) {
+      const line = doc.line(n);
+      if (!line.text.includes("!")) continue;
+      if (!line.text.trimStart().startsWith("|") && !line.text.includes("\\text{")) continue;
+      const text = line.text.replace(ref, (_m, pre: string) => `${pre}${to}!`);
+      if (text !== line.text) changes.push({ from: line.from, to: line.to, insert: text });
+    }
+  }
+  if (changes.length) view.dispatch({ changes, userEvent: "input" });
+}
+
+/**
+ * On PC the mouse wheel over a table wider than the note scrolls it sideways until its edge,
+ * then the note scrolls on as usual, so a long note is never stuck on a table.
+ */
+function wheelScrollsTable(wrap: HTMLElement, e: WheelEvent): void {
+  const max = wrap.scrollWidth - wrap.clientWidth;
+  if (max <= 1 || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  const canMove = e.deltaY > 0 ? wrap.scrollLeft < max - 1 : wrap.scrollLeft > 0;
+  if (!canMove) return;
+  e.preventDefault();
+  // Lines (Firefox) to pixels, like the browser does for vertical scrolling.
+  wrap.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
 }
 
 /** Reads the cell's line from the current document, so the handlers survive widget updates. */
@@ -151,6 +372,24 @@ function locateCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement) {
   const line = view.state.doc.line(lineNo);
   const range = tableCellRanges(line.text)[Number(cell.dataset.col)];
   return range ? { line, range } : null;
+}
+
+/** The table's lines as they are now in the document. */
+function currentTableRows(view: EditorView, wrap: HTMLElement): string[] {
+  const doc = view.state.doc;
+  const first = doc.lineAt(view.posAtDOM(wrap)).number;
+  const rows: string[] = [];
+  for (let n = first; n <= doc.lines && doc.line(n).text.trimStart().startsWith("|"); n++) {
+    rows.push(doc.line(n).text);
+  }
+  return rows;
+}
+
+/** The formula result of a cell from the current document, for a cell left unchanged. */
+function currentCellResult(view: EditorView, wrap: HTMLElement, cell: HTMLElement) {
+  const rows = currentTableRows(view, wrap);
+  const ctx = wrapContext.get(wrap);
+  return tableResults(rows, ctx)?.get(Number(cell.dataset.row))?.[Number(cell.dataset.col)];
 }
 
 // A <textarea> rather than contenteditable: nested editing hosts never get focus inside CodeMirror.
@@ -166,12 +405,67 @@ function makeCellEditable(view: EditorView, wrap: HTMLElement, cell: HTMLElement
 /** Edits one cell's raw markdown; Enter/blur saves, Escape cancels, Tab/Shift+Tab move between cells. */
 let finishCellEdit: ((commit: boolean) => void) | null = null;
 
+/**
+ * The cell being edited, so the toolbar and the shortcuts act on it instead of on the
+ * editor's caret, which is elsewhere: the textarea keeps the focus while a toolbar button is tapped.
+ */
+export interface ActiveTableCell {
+  /** Toggles `**`, `*`, `~~`… around the cell's selection, like the editor does. */
+  wrap(marker: string): void;
+  /** Undo/redo the typing in the cell first, then the note's history. */
+  history(direction: "undo" | "redo"): void;
+  /** Saves the cell and returns a document position inside it, for table operations. */
+  commit(): number | null;
+  /** Σ: writes `=SUM(…)` of the numbers above (or to the left) into the cell. */
+  autoSum(): void;
+}
+
+let activeCell: { view: EditorView; input: HTMLTextAreaElement; api: ActiveTableCell } | null =
+  null;
+
+export function activeTableCell(view: EditorView): ActiveTableCell | null {
+  if (!activeCell || activeCell.view !== view || !activeCell.input.isConnected) return null;
+  return activeCell.api;
+}
+
+/** Replaces the textarea's text through the browser, so its own Ctrl+Z still undoes it. */
+function replaceInputText(input: HTMLTextAreaElement, text: string, from: number, to: number) {
+  input.focus();
+  input.setSelectionRange(0, input.value.length);
+  // execCommand keeps the native undo stack; setRangeText is the fallback where it's missing.
+  if (!document.execCommand?.("insertText", false, text)) {
+    input.setRangeText(text, 0, input.value.length, "end");
+  }
+  input.setSelectionRange(from, to);
+  input.dispatchEvent(new Event("input"));
+}
+
+/** Word's bold/italic keys for the UI language, the same as the editor's keymap. */
+function shortcutMarker(e: KeyboardEvent): string | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return null;
+  const key = e.key.toLowerCase();
+  if (key === (lang === "es" ? "n" : "b")) return "**";
+  if (key === (lang === "es" ? "k" : "i")) return "*";
+  return null;
+}
+
+function historyKey(e: KeyboardEvent): "undo" | "redo" | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  const key = e.key.toLowerCase();
+  if (key === "z") return e.shiftKey ? "redo" : "undo";
+  if (key === "y" && !e.shiftKey) return "redo";
+  return null;
+}
+
 function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void {
   // Save the cell being edited first; blur alone doesn't fire when the page lacks focus.
   finishCellEdit?.(true);
   const at = locateCell(view, wrap, cell);
   if (!at) return;
   const original = cellText(at.line.text, at.range);
+  // The editor's caret follows the cell being edited, so the table buttons always know which
+  // cell (row, column) they act on, also after the cell is closed.
+  view.dispatch({ selection: { anchor: Math.min(at.line.from + at.range[0] + 1, view.state.doc.length) } });
   // Wraps like the rendered cell and grows with its text, so long cells stay fully visible.
   const input = document.createElement("textarea");
   input.className = "cm-cell-input";
@@ -190,38 +484,116 @@ function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void 
   input.focus();
   input.setSelectionRange(original.length, original.length);
   let done = false;
-  const finish = (commit: boolean) => {
-    if (done) return;
+  const assist = formulaAssist(wrap, input);
+  /** The cell's text in the note: the original, or what was saved while the window was away. */
+  let saved = original;
+  /** `moveCaret`: put the editor's caret in this cell, so table commands act on it afterwards. */
+  const finish = (commit: boolean, moveCaret = false): number | null => {
+    if (done) return null;
     done = true;
-    if (finishCellEdit === finish) finishCellEdit = null;
+    assist.destroy();
+    if (finishCellEdit === finishThis) finishCellEdit = null;
+    if (activeCell?.input === input) activeCell = null;
     // A table row is one line: pasted line breaks become spaces.
     const text = input.value.replace(/\s*\n\s*/g, " ").trim();
     cell.style.width = "";
-    renderCell(cell, original); // removes the input; the update below re-renders the new text
+    // Removes the input; the update below re-renders the new text (and every formula that uses it).
+    renderCell(cell, saved, currentCellResult(view, wrap, cell));
     const now = locateCell(view, wrap, cell);
-    if (commit && now && text !== original) {
+    if (!now) return null;
+    const from = now.line.from + now.range[0];
+    if (commit && text !== saved) {
       view.dispatch({
-        changes: {
-          from: now.line.from + now.range[0],
-          to: now.line.from + now.range[1],
-          insert: ` ${text.replace(/(?<!\\)\|/g, "\\|")} `,
-        },
+        changes: { from, to: now.line.from + now.range[1], insert: ` ${text.replace(/(?<!\\)\|/g, "\\|")} ` },
         userEvent: "input",
       });
     }
+    const pos = Math.min(from + 1, view.state.doc.length);
+    // Not on blur: a click elsewhere in the note places the caret itself.
+    if (moveCaret) view.dispatch({ selection: { anchor: pos } });
+    return pos;
   };
-  finishCellEdit = finish;
-  input.addEventListener("blur", () => finish(true));
+  const saveInPlace = () => {
+    const text = input.value.replace(/\s*\n\s*/g, " ").trim();
+    const now = locateCell(view, wrap, cell);
+    if (!now || text === saved) return;
+    saved = text;
+    // The table redraws every cell but this one, which holds the focus (see updateDOM).
+    view.dispatch({
+      changes: {
+        from: now.line.from + now.range[0],
+        to: now.line.from + now.range[1],
+        insert: ` ${text.replace(/(?<!\\)\|/g, "\\|")} `,
+      },
+      userEvent: "input",
+    });
+  };
+  const finishThis = (commit: boolean) => void finish(commit);
+  finishCellEdit = finishThis;
+  // Typing in the cell is undone by the textarea itself; once there is nothing left to undo
+  // there, Ctrl+Z goes on through the note's history (earlier cells, the rest of the note).
+  const history = (direction: "undo" | "redo") => {
+    const before = input.value;
+    if (direction === "redo" || before !== original) document.execCommand?.(direction);
+    if (input.value !== before) return;
+    finish(true, true);
+    view.focus();
+    (direction === "undo" ? undo : redo)(view);
+  };
+  activeCell = {
+    view,
+    input,
+    api: {
+      wrap(marker) {
+        const edit = wrapMarkdownSelection(
+          input.value,
+          input.selectionStart,
+          input.selectionEnd,
+          marker,
+        );
+        replaceInputText(input, edit.doc, edit.anchor, edit.head);
+      },
+      history,
+      commit: () => finish(true, true),
+      autoSum() {
+        const rows = currentTableRows(view, wrap);
+        const sep = rows.findIndex(isDelimiterRow);
+        const row = Number(cell.dataset.row);
+        const gridRow = sep >= 0 && row > sep ? row - 1 : row;
+        const formula = autoSumFormula(tableGrid(rows), gridRow, Number(cell.dataset.col), lang);
+        replaceInputText(input, formula, formula.length, formula.length);
+      },
+    },
+  };
+  input.addEventListener("blur", () => {
+    // Alt+Tab or another app: the window loses focus but the cell keeps it (activeElement stays
+    // here) and the browser gives it back with the caret on return. Save the text without
+    // closing the cell, so nothing is lost if the app is closed meanwhile.
+    if (!document.hasFocus() && document.activeElement === input) {
+      saveInPlace();
+      return;
+    }
+    finish(true);
+  });
   input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "Escape") {
+    if (assist.key(e)) return;
+    const marker = shortcutMarker(e);
+    const hist = historyKey(e);
+    if (marker) {
       e.preventDefault();
-      finish(e.key === "Enter");
+      activeCell?.api.wrap(marker);
+    } else if (hist) {
+      e.preventDefault();
+      history(hist);
+    } else if (e.key === "Enter" || e.key === "Escape") {
+      e.preventDefault();
+      finish(e.key === "Enter", true);
       view.focus();
     } else if (e.key === "Tab") {
       e.preventDefault();
       const cells = Array.from(wrap.querySelectorAll<HTMLElement>("th, td"));
       const next = cells[cells.indexOf(cell) + (e.shiftKey ? -1 : 1)];
-      finish(true);
+      finish(true, !next);
       if (next) editCell(view, wrap, next);
       else view.focus();
     }

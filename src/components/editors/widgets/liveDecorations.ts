@@ -5,6 +5,7 @@ import { editBlockEffect, editingBlockField, forceDecorationsEffect } from "./ca
 
 const PERSISTENT_LANGS = new Set(["mermaid", "math", "latex", "tex"]);
 import { isolateMarkdownFrontmatter } from "../markdownFormatting";
+import { collectNamedTables, tableNameAfter } from "../calc/tableCalc";
 import {
   BulletWidget,
   CheckboxWidget,
@@ -26,6 +27,7 @@ import {
   CalloutWidget,
   CodeBlockWidget,
   MarkdownTableWidget,
+  type TableWidgetContext,
   MathWidget,
   MermaidDiagramWidget,
 } from "./blockWidgets";
@@ -66,6 +68,24 @@ export function buildLiveDecorations(
   mode: MarkdownViewMode,
   onLinkActivate: (target: string) => void,
 ): DecorationSet {
+  // Named tables of the note (`^ventas`), read once per redraw and only if a formula needs them.
+  let named: Map<string, string[][]> | null = null;
+  const namedTables = () => {
+    if (!named) {
+      const all: string[] = [];
+      for (let n = 1; n <= doc.lines; n++) all.push(doc.line(n).text);
+      named = collectNamedTables(all);
+    }
+    return named;
+  };
+  const tableContext = (rows: string[], last: number): TableWidgetContext => {
+    const after: string[] = [];
+    for (let n = last + 1; n <= Math.min(doc.lines, last + 2); n++) after.push(doc.line(n).text);
+    const name = tableNameAfter(["", ...after], 0) ?? undefined;
+    if (!rows.some((r) => r.includes("!"))) return { name, deps: "" };
+    const tables = namedTables();
+    return { name, tables, deps: JSON.stringify([...tables]) };
+  };
   const decos: { from: number; to: number; value: Decoration }[] = [];
   const doc = state.doc;
 
@@ -243,12 +263,26 @@ export function buildLiveDecorations(
       if (last > i && !(editable && editing?.from === start)) {
         const rows: string[] = [];
         for (let row = i; row <= last; row++) rows.push(doc.line(row).text);
+        const ctx = tableContext(rows, last);
         decos.push(
           Decoration.replace({
-            widget: new MarkdownTableWidget(start, doc.line(last).to, rows, editable),
+            widget: new MarkdownTableWidget(start, doc.line(last).to, rows, editable, ctx),
             block: true,
           }).range(start, doc.line(last).to),
         );
+        // `^ventas` under the table names it for formulas in other tables. The name is shown and
+        // edited in the box above the table, so the line itself is hidden.
+        if (ctx.name) {
+          for (const n of [last + 1, last + 2]) {
+            if (n <= doc.lines && /^\s*\^/.test(doc.line(n).text)) {
+              const nameLine = doc.line(n);
+              decos.push(
+                Decoration.replace({ block: true }).range(nameLine.from, nameLine.to),
+              );
+              break;
+            }
+          }
+        }
         i = last;
         continue;
       }

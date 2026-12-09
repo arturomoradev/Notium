@@ -95,6 +95,11 @@ class MainActivity : TauriActivity() {
     ActivityResultContracts.CreateDocument("image/png")
   ) { uri -> writePendingExport(uri) }
 
+  /** Any MIME type: the intent is built per call (see AndroidFileBridge.saveDocument). */
+  private val createAnyDocumentLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { res -> writePendingExport(if (res.resultCode == RESULT_OK) res.data?.data else null) }
+
   private fun writePendingExport(uri: android.net.Uri?) {
     val bytes = pendingExportBytes
     pendingExportBytes = null
@@ -147,6 +152,26 @@ class MainActivity : TauriActivity() {
       runOnUiThread {
         pendingExportBytes = bytes
         createImageLauncher.launch(filename)
+      }
+    }
+
+    /** Saves an exported note (base64 bytes of any type: .md, .pdf, .jpg) where the user picks. */
+    @JavascriptInterface
+    fun saveDocument(filename: String, mime: String, base64: String) {
+      val bytes = try {
+        android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+      } catch (e: IllegalArgumentException) {
+        notifyExportResult(false, "Archivo no válido")
+        return
+      }
+      runOnUiThread {
+        pendingExportBytes = bytes
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = mime.ifBlank { "application/octet-stream" }
+          putExtra(Intent.EXTRA_TITLE, filename)
+        }
+        createAnyDocumentLauncher.launch(intent)
       }
     }
 

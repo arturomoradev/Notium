@@ -29,6 +29,7 @@ import { call } from "../../lib/ipc/commands";
 import { lang, t } from "../../lib/i18n";
 import {
   editMarkdownTable,
+  tableAt,
   insertMarkdown,
   toggleMarkdownPrefix,
   wrapMarkdownSelection,
@@ -42,6 +43,15 @@ import {
   type WikiCompletionEntry,
 } from "./widgets/caches";
 import { makeLivePreviewField } from "./widgets/liveDecorations";
+import { activeTableCell } from "./widgets/blockWidgets";
+import {
+  autoSumFormula,
+  collectNamedTables,
+  isDelimiterRow,
+  tableGrid,
+  tableNameAfter,
+  tableWithValues,
+} from "./calc/tableCalc";
 import { inlineTitle } from "./widgets/inlineTitle";
 import { latexCalc } from "./calc/calcExtension";
 import { locateLine, parseTaskLine } from "../../lib/tasks/taskMeta";
@@ -461,6 +471,8 @@ export function mountMarkdown(
   }
 
   function toggleInline(marker: string): void {
+    const cell = activeTableCell(view);
+    if (cell) return cell.wrap(marker);
     const { from, to } = selection();
     const edit = wrapMarkdownSelection(view.state.doc.toString(), from, to, marker);
     replaceDocumentAndSelect(edit.doc, { anchor: edit.anchor, head: edit.head });
@@ -544,8 +556,17 @@ export function mountMarkdown(
     view.dispatch({ changes, scrollIntoView: true });
   }
 
+  /** A cell being edited undoes its own typing first (see `activeTableCell`). */
+  function historyStep(direction: "undo" | "redo"): void {
+    const cell = activeTableCell(view);
+    if (cell) cell.history(direction);
+    else (direction === "undo" ? undo : redo)(view);
+  }
+
   function applyTableOp(op: MarkdownTableOperation): void {
-    const edit = editMarkdownTable(view.state.doc.toString(), selection().from, op);
+    // A cell being edited is saved first and is the one the operation applies to.
+    const at = activeTableCell(view)?.commit() ?? selection().from;
+    const edit = editMarkdownTable(view.state.doc.toString(), at, op);
     if (!edit) return;
     replaceDocumentAndSelect(edit.doc, { anchor: edit.anchor, head: edit.head });
   }
@@ -585,15 +606,46 @@ export function mountMarkdown(
     },
     horizontalRule: () => insertBlock("\n\n---\n\n", 5),
     insertTable: () => {
-      const table =
-        "| Columna A | Columna B | Columna C |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n|  |  |  |\n";
-      insertBlock("\n\n" + table, 2);
+      const header = "| Columna A | Columna B | Columna C |\n| --- | --- | --- |\n";
+      const table = header + "|  |  |  |\n|  |  |  |\n|  |  |  |\n";
+      // Caret in the first body cell, so the row/column buttons work on it straight away.
+      insertBlock("\n\n" + table, 2 + header.length + 2);
     },
     addMarkdownRow: () => applyTableOp("add-row"),
     addMarkdownColumn: () => applyTableOp("add-column"),
     deleteMarkdownRow: () => applyTableOp("delete-row"),
     deleteMarkdownColumn: () => applyTableOp("delete-column"),
     deleteMarkdownTable: () => applyTableOp("delete-table"),
+    tableAutoSum: () => {
+      const cell = activeTableCell(view);
+      if (cell) return cell.autoSum();
+      const doc = view.state.doc.toString();
+      const at = tableAt(doc, selection().from);
+      if (!at) return;
+      const sep = at.rows.findIndex(isDelimiterRow);
+      const line = at.row - at.first;
+      if (line === sep) return;
+      const gridRow = sep >= 0 && line > sep ? line - 1 : line;
+      const formula = autoSumFormula(tableGrid(at.rows), gridRow, at.col, lang);
+      const insert = ` ${formula} `;
+      replaceDocumentAndSelect(doc.slice(0, at.cellFrom) + insert + doc.slice(at.cellTo), {
+        anchor: at.cellFrom + 1,
+      });
+    },
+    copyTableValues: () => {
+      const pos = activeTableCell(view)?.commit() ?? selection().from;
+      const doc = view.state.doc.toString();
+      const at = tableAt(doc, pos);
+      if (!at) return;
+      const text = tableWithValues(at.rows, lang, {
+        name: tableNameAfter(at.lines, at.last) ?? undefined,
+        tables: collectNamedTables(at.lines),
+      });
+      void navigator.clipboard
+        ?.writeText(text)
+        .then(() => flashNotice(view, t("tb.table-values-done")))
+        .catch(() => {});
+    },
     noteLink: () => {
       const { from, to } = selection();
       const edit = insertMarkdown(view.state.doc.toString(), from, to, "[[]]", 2);
@@ -637,8 +689,8 @@ export function mountMarkdown(
         });
       }
     },
-    undo: () => undo(view),
-    redo: () => redo(view),
+    undo: () => historyStep("undo"),
+    redo: () => historyStep("redo"),
     setHeading: (level) => applyHeading(level),
     wrap: (marker) => toggleInline(marker),
     insertText: (text, cursorOffset) => insertBlock(text, cursorOffset),
@@ -782,4 +834,14 @@ export function mountMarkdown(
     },
     ...fmt,
   };
+}
+
+/** A short note over the editor ("copied"), gone after a moment. */
+function flashNotice(view: EditorView, text: string): void {
+  const el = document.createElement("div");
+  el.className = "cm-flash-notice";
+  el.setAttribute("role", "status");
+  el.textContent = text;
+  view.dom.appendChild(el);
+  window.setTimeout(() => el.remove(), 1800);
 }

@@ -53,6 +53,10 @@ export interface FormattingEngine {
   deleteMarkdownRow?(): void;
   deleteMarkdownColumn?(): void;
   deleteMarkdownTable?(): void;
+  /** Σ: `=SUM(…)` of the numbers above (or left of) the table cell at the caret. */
+  tableAutoSum?(): void;
+  /** Copies the table at the caret with its formulas replaced by their values. */
+  copyTableValues?(): void;
   insertAttachment?(path: string, mime: string): void;
 }
 
@@ -246,31 +250,43 @@ export const TOOLBAR_COMMANDS: ToolbarCommand[] = [
   {
     id: "table-add-row",
     title: t("tb.table-add-row"),
-    icon: "table",
+    icon: "table-add-row",
     run: (e) => e.addMarkdownRow?.(),
   },
   {
     id: "table-add-col",
     title: t("tb.table-add-col"),
-    icon: "table",
+    icon: "table-add-col",
     run: (e) => e.addMarkdownColumn?.(),
   },
   {
     id: "table-del-row",
     title: t("tb.table-del-row"),
-    icon: "table",
+    icon: "table-del-row",
     run: (e) => e.deleteMarkdownRow?.(),
   },
   {
     id: "table-del-col",
     title: t("tb.table-del-col"),
-    icon: "table",
+    icon: "table-del-col",
     run: (e) => e.deleteMarkdownColumn?.(),
+  },
+  {
+    id: "table-sum",
+    title: t("tb.table-sum"),
+    icon: "sigma",
+    run: (e) => e.tableAutoSum?.(),
+  },
+  {
+    id: "table-values",
+    title: t("tb.table-values"),
+    icon: "copy",
+    run: (e) => e.copyTableValues?.(),
   },
   {
     id: "table-delete",
     title: t("tb.table-delete"),
-    icon: "table",
+    icon: "table-delete",
     run: (e) => e.deleteMarkdownTable?.(),
   },
   { id: "cut", title: t("tb.cut"), icon: "scissors", run: (e) => e.exec(cut) },

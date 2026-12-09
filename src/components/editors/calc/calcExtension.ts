@@ -14,11 +14,15 @@ import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { lang, t } from "../../../lib/i18n";
 import { calcMode, onCalcModeChange } from "./calcSetting";
+import { forceDecorationsEffect } from "../widgets/caches";
+import { collectNamedTables, columnName, evaluateTable } from "./tableCalc";
 import { unitLatex } from "./units";
 import {
   completeFormula,
   findPendingFormula,
   isMathError,
+  plainQuantity,
+  tableCellName,
   readDefinition,
   recalcFormula,
   type FormulaCompletion,
@@ -131,9 +135,36 @@ function formulaStartingAt(state: EditorState, from: number): Formula | null {
   return scanFormulas(state, true).find((f) => f.from === from) ?? null;
 }
 
+/**
+ * The numbers of the note's named tables (`^ventas` under a table), so a formula can use
+ * `\text{ventas!D5}`. Cached by the tables' text: typing elsewhere doesn't re-evaluate them.
+ */
+function tableScope(state: EditorState): Map<string, Quantity> {
+  const lines = state.doc.toString().split("\n");
+  const tables = collectNamedTables(lines);
+  const scope = new Map<string, Quantity>();
+  if (!tables.size) return scope;
+  const key = "t\u0000" + JSON.stringify([...tables]);
+  const values = cached(key, () => {
+    const out: [string, string][] = [];
+    for (const [name, grid] of tables) {
+      evaluateTable(grid, lang, { name, tables }).forEach((row, r) =>
+        row.forEach((cell, c) => {
+          if (cell.value.kind === "number") {
+            out.push([tableCellName(name, columnName(c), String(r + 1)), cell.value.value.toString()]);
+          }
+        }),
+      );
+    }
+    return out;
+  });
+  for (const [k, v] of values) scope.set(k, plainQuantity(v));
+  return scope;
+}
+
 /** Variables defined by the formulas before `pos` (`$a = 3$`, `$v_0 := 12$`), in note order. */
 function scopeBefore(state: EditorState, pos: number): Map<string, Quantity> {
-  const scope = new Map<string, Quantity>();
+  const scope = tableScope(state);
   for (const f of scanFormulas(state)) {
     if (f.from >= pos) break;
     const def = readDefinition(f.body, lang, scope);
@@ -313,10 +344,11 @@ class CalcPlugin {
   private readonly unlisten: () => void;
 
   constructor(private readonly view: EditorView) {
-    // A new mode in Settings redraws at once: an empty transaction re-runs update().
+    // A new mode in Settings redraws at once: the transaction re-runs update(), and the
+    // forced rebuild redraws table widgets, whose formulas follow the same setting.
     this.unlisten = onCalcModeChange(() => {
       this.stale = Decoration.none;
-      if (!this.destroyed) view.dispatch({});
+      if (!this.destroyed) view.dispatch({ effects: forceDecorationsEffect.of(null) });
     });
     this.refresh(view.state);
     this.stale = calcMode() === "off" ? Decoration.none : staleMarks(view.state, this.fixAt);

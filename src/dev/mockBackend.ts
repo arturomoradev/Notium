@@ -28,6 +28,14 @@ Etiquetas de prueba: #guia #markdown #notium
 | --- | --- |
 | Ancho | 700px |
 
+| Mes | Ventas | Gastos | Neto |
+| --- | --- | --- | --- |
+| Enero | 1.200 | 800 | =B2-C2 |
+| Febrero | 1.500,50 | 900 | =B3-C3 |
+| Marzo | 980 | 1.100 | =B4-C4 |
+| Total | =SUM(B2:B4) | =SUMA(C2:C4) | =SUM(D2:D4) |
+| Media | =PROMEDIO(B2:B4) | =MAX(C2:C4) | =D5/0 |
+
 \`\`\`python
 print("hello world")
 \`\`\`
@@ -64,6 +72,33 @@ const IDEAS = `# Ideas
 
 - [ ] Probar el modo oscuro en el móvil
 - [ ] Escribir artículo sobre notas locales ⏰ ${day(1)} 09:00
+
+| Concepto | Cálculo | Importe |
+| --- | --- | --- |
+| Dinerarios | Sueldo bruto | 38.000 € |
+| Especie: plan de pensiones | Aportación de la empresa | 3.800 € |
+| Especie: Vivienda | 10% (por valor catastral no revisado) x 40.000 € | =40000*10% |
+
+| Mes | Ene | Feb | Mar | Abr | May | Jun | Jul | Ago | Sep | Oct | Nov | Dic | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ingresos | 1.200,00 | 1.350,50 | 980,00 | 1.100,00 | 1.420,00 | 1.300,00 | 1.250,00 | 900,00 | 1.500,00 | 1.380,00 | 1.290,00 | 1.600,00 | =SUM(B2:M2) |
+| Gastos | 800 | 900 | 1.100 | 950 | 870 | 920 | 1.000 | 1.050 | 980 | 940 | 990 | 1.200 | =SUM(B3:M3) |
+
+| Cliente | Estado | Importe | Vence |
+| --- | --- | ---: | --- |
+| Acme | pagado | 1.250,00 € | 01/12/2026 |
+| Globex | pendiente | 830,50 € | 20/12/2026 |
+| Initech | pendiente | 2.100,00 € | 15/01/2027 |
+| Total | =CONTAR.SI(B:B;"pendiente") | =SUMA() | =SI(D4<HOY();"vencida";D4-HOY()&" días") |
+
+^facturas
+
+| Resumen | Valor |
+| --- | --- |
+| Pendiente de cobro | =SUMAR.SI(facturas!B:B;"pendiente";facturas!C:C) |
+| Con IVA | =B2*(1+21%) |
+
+Pendiente con IVA en LaTeX: $\\text{facturas!C5}\\cdot 1{,}21=$
 `;
 const contents = new Map(
   notes.map((n) => [

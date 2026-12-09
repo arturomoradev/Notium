@@ -2300,13 +2300,45 @@ textarea,
 }
 .cm-rendered-table {
   border-collapse: collapse;
-  /* Cells wrap to fit the editor; a table that still can't fit scrolls in .cm-table-wrap. */
+  /*
+   * At least the editor's width; text wraps between words to fit it. Words are never split
+   * (the editor's break-word would shrink columns to a letter or two), so a table whose
+   * words can't fit grows wider and .cm-table-wrap scrolls sideways (finger, trackpad,
+   * Shift+wheel or its scrollbar).
+   */
   width: 100%;
 }
 .cm-rendered-table th,
 .cm-rendered-table td {
   border: 1px solid var(--border);
   padding: 5px 9px;
+  word-break: normal;
+  overflow-wrap: normal;
+  /* Many short columns scroll instead of squeezing to one word per line. */
+  min-width: 4.5em;
+}
+/* Long words that would still blow a column up (URLs): break them, but only inside cells this wide. */
+.cm-rendered-table td > a,
+.cm-rendered-table td > .cm-rendered-link {
+  overflow-wrap: anywhere;
+}
+/* Amounts and formula results stay on one line: `38.000 €`, never `38.0` / `00 €`. */
+.cm-rendered-table .cm-cell-number {
+  white-space: nowrap;
+}
+.cm-rendered-table [data-align="center"] {
+  text-align: center;
+}
+.cm-rendered-table [data-align="right"] {
+  text-align: right;
+}
+.cm-rendered-table [data-align="left"] {
+  text-align: left;
+}
+/* A visible but thin scrollbar on PC, so a wide table shows it can scroll. */
+.cm-table-wrap {
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
 }
 .cm-rendered-table th {
   background: transparent;
@@ -6491,4 +6523,127 @@ input.m3-time-box:focus {
 .task-row-menu.desktop-tool-btn.dragging:active,
 .task-row-menu.desktop-tool-btn.dragging:hover {
   background: radial-gradient(circle, var(--accent-container) 14px, transparent 14.5px);
+}
+
+/* Spreadsheet formulas in table cells: the value is shown, the formula is in the file. */
+.cm-rendered-table .cm-cell-formula {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cm-rendered-table .cm-cell-formula:not(:focus-within) {
+  color: var(--accent-text);
+}
+.cm-rendered-table .cm-cell-error:not(:focus-within) {
+  color: var(--danger, #d93025);
+}
+
+/* Cells a formula being edited refers to, a colour per reference as in a spreadsheet. */
+.cm-rendered-table [data-ref-color] {
+  outline: 2px dashed var(--ref-color);
+  outline-offset: -3px;
+  background: color-mix(in srgb, var(--ref-color) 12%, transparent);
+}
+.cm-rendered-table [data-ref-color="0"] {
+  --ref-color: #4c8bf5;
+}
+.cm-rendered-table [data-ref-color="1"] {
+  --ref-color: #e5534b;
+}
+.cm-rendered-table [data-ref-color="2"] {
+  --ref-color: #9b59d0;
+}
+.cm-rendered-table [data-ref-color="3"] {
+  --ref-color: #2e9d57;
+}
+/* Function names offered while typing a formula in a cell. */
+.cm-formula-suggest {
+  position: fixed;
+  z-index: 200;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 4px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+.cm-formula-suggest-item {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text);
+}
+.cm-formula-suggest-item span {
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cm-formula-suggest-item.selected,
+.cm-formula-suggest-item:hover {
+  background: var(--accent-dim);
+}
+/* Table name box, top left above the table: tiny while empty, a bit bigger once named. */
+.cm-table-name-box {
+  display: flex;
+  margin: 0 0 3px 2px;
+}
+.cm-table-name-input {
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 1px 5px;
+  min-width: 0;
+  max-width: 100%;
+  outline: none;
+  transition:
+    font-size 0.15s ease,
+    border-color 0.15s ease;
+}
+.cm-table-name-input.is-empty {
+  font-size: 8px;
+  font-weight: 400;
+  border-color: var(--border);
+  border-style: dashed;
+}
+.cm-table-name-input::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+.cm-table-name-input:hover:not([readonly]),
+.cm-table-name-input:focus {
+  border-color: var(--border);
+  border-style: solid;
+}
+.cm-table-name-input:focus {
+  border-color: var(--accent);
+}
+.cm-table-name-input[readonly] {
+  cursor: default;
+}
+/* "Copied" note over the editor. */
+.cm-flash-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--accent-container);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
 }

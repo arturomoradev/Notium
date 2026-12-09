@@ -388,3 +388,11 @@ test("a written fraction equal to the decimal result isn't stale", () => {
   assert.equal(recalcFormula("\\frac{1}{4}+\\frac{1}{4}=\\frac{1}{2}"), null);
   assert.equal(recalcFormula("1/2=0{,}5"), null);
 });
+
+test("cells of named tables can be used in formulas", async () => {
+  const { plainQuantity } = await import("../src/components/editors/calc/latexCalc.ts");
+  const scope = new Map([["ventas!D5", plainQuantity("1234.5")]]);
+  const r = completeFormula("\\text{Ventas!$d$5}\\cdot2=", "es", scope);
+  assert.ok(r && r.ok, JSON.stringify(r));
+  assert.equal(evaluateLatex("\\text{ventas!D5}+0{,}5", "es", scope).latex, "1235");
+});
