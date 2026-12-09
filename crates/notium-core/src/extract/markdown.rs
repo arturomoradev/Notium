@@ -50,6 +50,7 @@ fn build_meta(fm: Option<&str>) -> NoteMeta {
             created_at: frontmatter::field(f, "created"),
             updated_at: frontmatter::field(f, "updated"),
             tags: frontmatter::parse_tags(f),
+            kind: frontmatter::field(f, frontmatter::KIND_KEY),
         },
         None => NoteMeta::default(),
     }

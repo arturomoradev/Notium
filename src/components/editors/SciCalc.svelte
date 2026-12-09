@@ -8,6 +8,7 @@
   import { layout } from "../../lib/layout.svelte";
   import { editorStore } from "../../lib/stores/editor.svelte";
   import { pushBackHandler } from "../../lib/backStack";
+  import { motion } from "../../lib/motion";
   import { keypad, optnMenu, VARIABLES, type Action, type CalcKey } from "./calc/sciCalc";
   import { sciCalc } from "./calc/sciCalcStore.svelte";
   import { showResult } from "./calc/sciCalc";
@@ -181,23 +182,21 @@
     return () => ro.disconnect();
   });
 
-  // Material 3 Expressive motion tokens: the spatial spring overshoots a little and settles,
-  // effects (opacity) never overshoot.
-  const SPATIAL = { duration: 500, easing: "cubic-bezier(0.38, 1.21, 0.22, 1)" };
-  const EFFECTS = { duration: 200, easing: "cubic-bezier(0.34, 0.8, 0.34, 1)" };
-
   /**
    * Docked ⇄ full window as an M3 Expressive container transform: the panel's shape morphs
    * between the docked card (28 px corners) and the window (square corners) on the spatial
    * spring, while its keys fade through so they never look stretched.
    */
   async function morph(change: () => void): Promise<void> {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // App motion tokens: the spatial spring overshoots a little and settles, effects
+    // (opacity) never overshoot. Reduced motion zeroes the spatial duration.
+    const SPATIAL = motion("spatial-default");
+    const EFFECTS = motion("effects-default");
     const before = root?.getBoundingClientRect();
     const wasFull = full;
     change();
     await tick();
-    if (reduce || !root || !before) return;
+    if (SPATIAL.duration === 0 || !root || !before) return;
     const after = root.getBoundingClientRect();
     if (!wasFull) {
       // Growing: reveal the full window from the card's outline.

@@ -97,6 +97,8 @@ pub struct NoteSummaryDto {
     pub path: String,
     pub updated_at: Option<String>,
     pub tags: Vec<String>,
+    /// `notium_kind` from frontmatter (e.g. `checklist`); picks the tree icon.
+    pub kind: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]

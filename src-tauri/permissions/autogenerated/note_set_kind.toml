@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-note-set-kind"
+description = "Enables the note_set_kind command without any pre-configured scope."
+commands.allow = ["note_set_kind"]
+
+[[permission]]
+identifier = "deny-note-set-kind"
+description = "Denies the note_set_kind command without any pre-configured scope."
+commands.deny = ["note_set_kind"]

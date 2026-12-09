@@ -1,6 +1,6 @@
 {
   "name": "notium",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Notium local-first Markdown note app",
   "type": "module",
   "scripts": {
@@ -10,8 +10,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "verify": "npm run check && npm run lint && npm run test:markdown && npm run test:calc && npm run build",
+    "verify": "npm run check && npm run lint && npm run test:markdown && npm run test:calc && npm run test:tasks && npm run build",
     "test:markdown": "node --import ./tools/ts-test-register.mjs --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/markdown-formatting.test.mjs",
+    "test:tasks": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/tasks.test.mjs",
     "test:calc": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/latex-calc.test.mjs tools/sci-calc.test.mjs",
     "build:wasm": "cargo build -p notium-wasm --release --config profile.release.strip=false --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir src/web/wasm/pkg target/wasm32-unknown-unknown/release/notium_wasm.wasm",
     "dev:web": "npm run build:wasm && vite --config web/vite.config.ts",

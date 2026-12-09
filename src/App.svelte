@@ -17,13 +17,22 @@
   import SidebarDrawer from "./components/navigation/SidebarDrawer.svelte";
   import TreeActionModal from "./components/navigation/TreeActionModal.svelte";
   import RightInspectorPanel from "./components/panels/RightInspectorPanel.svelte";
+  import TaskOptionsSheet from "./components/tasks/TaskOptionsSheet.svelte";
+  import { taskSheet } from "./lib/tasks/taskSheet.svelte";
+  import { vaultTasks } from "./lib/tasks/vaultTasks.svelte";
+  import { listenReminderTaps } from "./lib/tasks/reminders";
   import type { EditorHandle } from "./components/editors/engine";
   import { countWords, statsOf, type Stats } from "./lib/plainText";
   import { updateViewport } from "./lib/mobile/viewport";
   import { DEMO_GUIDE_TITLE, ensureDemoNotes } from "./lib/demoNotes";
   import { settingsStore } from "./lib/stores/settings.svelte";
   import { compressImage, compressPendingAttachments } from "./lib/compressImage";
-  import { editorStore, type EditorKind, type ViewMode } from "./lib/stores/editor.svelte";
+  import {
+    CHECKLIST_KIND,
+    editorStore,
+    type EditorKind,
+    type ViewMode,
+  } from "./lib/stores/editor.svelte";
   import { hideSplash } from "./lib/splash";
   import { importKey, saveOpenedFile, takeOpenedFiles, type OpenedFile } from "./lib/openedFiles";
   import {
@@ -57,6 +66,7 @@
   import { checkForUpdateIfDue, listenUpdateNotificationTap } from "./lib/updateCheck";
   import { layout } from "./lib/layout.svelte";
   import { lang, t } from "./lib/i18n";
+  import { exitFade } from "./lib/motion";
 
   // Docked desktop layout vs. the compact phone-style UI (see lib/layout).
   const isDesktop = $derived(!layout.compact);
@@ -210,6 +220,7 @@
     if (isDesktop || e.touches.length !== 1) return;
     if (touchDraggingActive || treeContext || treeActionModal) return;
     if (paletteOpen || settingsOpen || trashOpen || vaultModalOpen || attachmentMenu) return;
+    if (taskSheet.request) return;
     const targetEl = e.target instanceof Element ? e.target : null;
     if (targetEl?.closest(".format-pill, .sci-calc, .menu-popover, .cm-wiki-completion")) return;
     if (isHorizontallyScrollable(targetEl)) return;
@@ -407,6 +418,7 @@
           const savedId = activeId!;
           const result = await call("note_save", { noteId: savedId, content, baseRev: rev });
           invalidateEmbedCache();
+          vaultTasks.setFromContent(result.note, content);
           if (activeId === savedId) {
             rev = result.rev;
             activeNoteContent = content;
@@ -451,6 +463,31 @@
     }
   }
 
+  /**
+   * Checklists created before the kind lived in the file were only marked on the
+   * device that made them. Write `notium_kind: checklist` into those notes once, so
+   * the icon syncs; returns whether any note changed.
+   */
+  async function migrateChecklistNotes(): Promise<boolean> {
+    let changed = false;
+    for (const id of [...editorStore.checklistNotes]) {
+      const note = notes.find((n) => n.note_id === id);
+      if (!note) continue;
+      if (note.kind !== CHECKLIST_KIND) {
+        try {
+          const { rev } = await call("note_read", { noteId: id });
+          await call("note_set_kind", { noteId: id, kind: CHECKLIST_KIND, baseRev: rev });
+          changed = true;
+        } catch (e) {
+          console.warn("Checklist icon migration skipped a note:", e);
+          continue;
+        }
+      }
+      editorStore.forgetChecklist(id);
+    }
+    return changed;
+  }
+
   async function refresh(): Promise<void> {
     const [noteList, loadedSettings, folderList] = await Promise.all([
       call("note_list"),
@@ -460,6 +497,7 @@
       ),
     ]);
     notes = noteList;
+    void vaultTasks.sync(noteList);
     settingsStore.set(loadedSettings);
     folders = folderList;
     // Renamed images rewrite their notes' links: show the new text.
@@ -527,6 +565,7 @@
   async function onVaultChanged(paths?: string[] | null): Promise<void> {
     invalidateEmbedCache();
     const changedPaths = Array.isArray(paths) ? paths : [];
+    vaultTasks.markStale(changedPaths);
     await refresh();
     if (!activeId) return;
     await loadBacklinks(activeId, activeTitle);
@@ -566,6 +605,26 @@
     }
   }
 
+  /** Opens a task's note and puts the caret on its line (`line` -1: just the note). */
+  async function openTask(noteId: string, line: number, raw: string): Promise<void> {
+    if (activeId !== noteId) await openNote(noteId);
+    if (activeId !== noteId) return;
+    if (!isDesktop) {
+      sidebarOpen = false;
+      panelOpen = false;
+    }
+    if (line < 0) return;
+    // The editor remounts for a newly opened note: retry for a few frames until it is ready.
+    await tick();
+    let tries = 0;
+    const reveal = (): void => {
+      const ed = currentEditor();
+      const ok = ed?.getContent() && ed.revealLine?.(line, raw);
+      if (!ok && ++tries < 20) requestAnimationFrame(reveal);
+    };
+    requestAnimationFrame(reveal);
+  }
+
   async function reloadActive(): Promise<void> {
     externalChanged = false;
     if (activeId) await openNote(activeId);
@@ -582,12 +641,22 @@
         folder: folder ?? activeFolder ?? null,
       });
       if (initialContent) {
+        let baseRev = note.rev;
+        // The kind goes in the note's frontmatter, so the checklist icon syncs to every device.
+        if (initialContent.startsWith("- [ ]")) {
+          baseRev = (
+            await call("note_set_kind", {
+              noteId: note.note.note_id,
+              kind: CHECKLIST_KIND,
+              baseRev,
+            })
+          ).rev;
+        }
         await call("note_save", {
           noteId: note.note.note_id,
           content: initialContent,
-          baseRev: note.rev,
+          baseRev,
         });
-        if (initialContent.startsWith("- [ ]")) editorStore.markChecklist(note.note.note_id);
       }
       await refresh();
       await openNote(note.note.note_id);
@@ -610,7 +679,9 @@
     let files;
     try {
       files = await takeOpenedFiles();
-    } catch {
+    } catch (e) {
+      // Never silent again: a missing IPC permission hid this on Windows.
+      console.error("Cannot take the files opened with Notium:", e);
       return;
     }
     for (const file of files) {
@@ -863,6 +934,18 @@
 
   onMount(() => pushBackHandler(onBack));
 
+  // Task edits from the Tasks view go through the editor when their note is open.
+  onMount(() => {
+    vaultTasks.setEditorBridge({
+      noteId: () => activeId,
+      editLine: (index, raw, transform) =>
+        currentEditor()?.editLine?.(index, raw, transform) ?? false,
+      content: () => currentEditor()?.getContent() ?? "",
+      editLines: (fn) => currentEditor()?.editLines?.(fn) ?? false,
+    });
+    return () => vaultTasks.setEditorBridge(null);
+  });
+
   onMount(() => {
     const unlisten = listenUpdateNotificationTap();
     // "edit" and "dismiss" just keep the file open where it is.
@@ -910,6 +993,7 @@
           vaultModalOpen = true;
         }
         await refresh();
+        if (await migrateChecklistNotes()) await refresh();
         // Seed the demo notes only on a brand-new vault: once deleted they must
         // stay deleted (re-seeding re-created them on every launch and synced
         // them back to other devices). The web build never seeds the synced vault.
@@ -922,6 +1006,11 @@
           await refresh();
         }
         status = "Listo";
+        // After the vault is ready, so a tap on a reminder can open its note.
+        const unlistenReminders = listenReminderTaps((noteId, line, raw) => {
+          void openTask(noteId, line, raw);
+        });
+        unlisteners.push(() => void unlistenReminders.then((u) => u?.unregister()));
       } catch (e) {
         console.error("Vault initialization failed:", e);
         error = formatError(e);
@@ -1003,6 +1092,13 @@
           onclick={() => ((sidebarOpen = true), (drawerView = "tags"))}
           ><Icon name="hash" size={18} /></button
         >
+        <button
+          class="ribbon-btn"
+          class:active={sidebarOpen && drawerView === "tasks"}
+          title={t("tasks.title")}
+          onclick={() => ((sidebarOpen = true), (drawerView = "tasks"))}
+          ><Icon name="checklist" size={18} /></button
+        >
         <button class="ribbon-btn" title={t("app.newNote")} onclick={() => void createNote()}
           ><Icon name="note-new" size={18} /></button
         >
@@ -1075,6 +1171,7 @@
     }}
     onShowTreeContext={(ctx) => (treeContext = ctx)}
     onOpenNote={openNote}
+    onOpenTask={(noteId, line, raw) => void openTask(noteId, line, raw)}
     onCreateNote={() => createNote()}
     onCreateFolder={() => createFolder()}
     onSaveBeforeAction={save}
@@ -1143,7 +1240,7 @@
           {#if moreOpen}
             <!-- Invisible scrim: a tap outside only closes the menu, it doesn't reach the note. -->
             <div class="menu-scrim" role="presentation" onclick={() => (moreOpen = false)}></div>
-            <div class="menu-popover">
+            <div class="menu-popover" out:exitFade>
               <button class="more-item" onclick={() => ((moreOpen = false), void renameNote())}
                 >{t("menu.renameNote")}</button
               >
@@ -1241,6 +1338,7 @@
       {/if}
       {#if standaloneNotice}
         <section
+          out:exitFade
           class="opened-file-notice"
           class:above-toolbar={viewMode === "edit" && standalone.writable}
           aria-labelledby="opened-file-notice-title"
@@ -1436,6 +1534,12 @@
     }}
     onClose={() => ((firstRunVaultSetup = false), (vaultModalOpen = false))}
   />
+{/if}
+
+{#if taskSheet.request}
+  {#key taskSheet.request}
+    <TaskOptionsSheet request={taskSheet.request} />
+  {/key}
 {/if}
 
 <TreeActionModal

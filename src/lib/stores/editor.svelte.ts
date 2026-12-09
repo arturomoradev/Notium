@@ -60,7 +60,11 @@ const FULL_WIDTH_KEY = "notium-full-width";
 // Notes left in reading mode reopen in it (per device, like the toolbar).
 const READING_NOTES_KEY = "notium-reading-notes";
 
-// Notes created as a checklist show the checklist icon in the file tree (per device).
+// Notes marked as checklists before the kind was kept in the note's frontmatter
+// (`notium_kind: checklist`). Per device; emptied as App moves them into the files.
+/** `notium_kind` of notes created as a checklist; they show the checklist icon. */
+export const CHECKLIST_KIND = "checklist";
+
 const CHECKLIST_NOTES_KEY = "notium-checklist-notes";
 
 function loadIdSet(key: string): Set<string> {
@@ -97,12 +101,13 @@ class EditorStore {
   private readingNotes = loadIdSet(READING_NOTES_KEY);
   checklistNotes = new SvelteSet(loadIdSet(CHECKLIST_NOTES_KEY));
 
-  markChecklist(noteId: string): void {
-    this.checklistNotes.add(noteId);
+  /** The note's `notium_kind` is in its file now: this device's old mark can go. */
+  forgetChecklist(noteId: string): void {
+    if (!this.checklistNotes.delete(noteId)) return;
     try {
       localStorage.setItem(CHECKLIST_NOTES_KEY, JSON.stringify([...this.checklistNotes]));
     } catch {
-      // Blocked storage: the icon lasts for this session only.
+      // Blocked storage: retried next launch, which writes nothing new.
     }
   }
 

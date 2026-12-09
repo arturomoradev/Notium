@@ -67,6 +67,9 @@ pub fn field(fm: &str, key: &str) -> Option<String> {
     None
 }
 
+/// Frontmatter key that records how a note was created (e.g. `checklist`).
+pub const KIND_KEY: &str = "notium_kind";
+
 /// Extract the embedded `notium_id`, if present.
 pub fn notium_id(fm: &str) -> Option<String> {
     field(fm, "notium_id")

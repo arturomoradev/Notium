@@ -7,6 +7,7 @@
   import { folderOf, formatError, type ConflictItem, type PanelTab } from "../../lib/vault/tree";
   import type { BacklinkDto, OutlinkDto } from "../../lib/ipc/types";
   import type { Stats } from "../../lib/plainText";
+  import { exitFade } from "../../lib/motion";
 
   interface Props {
     isDesktop: boolean;
@@ -468,7 +469,7 @@
           <Icon name="chevrons" size={16} />
         </button>
         {#if mobileViewMenuOpen}
-          <div class="mobile-view-menu">
+          <div class="mobile-view-menu" out:exitFade>
             <button
               class:active={panelTab === "backlinks"}
               onclick={() => selectMobilePanelTab("backlinks")}

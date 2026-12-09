@@ -1309,6 +1309,41 @@ pub async fn note_save(
 }
 
 #[tauri::command]
+pub async fn note_set_kind(
+    state: State<'_, AppState>,
+    note_id: String,
+    kind: String,
+    base_rev: u64,
+) -> Result<SaveResultDto, CommandError> {
+    let arc = state.vault.clone();
+    let writes = state.self_writes.clone();
+    let res = blocking(move || {
+        let mut guard = lock(&arc)?;
+        let h = guard.as_mut().ok_or(CommandError::VaultClosed)?;
+        let result = set_kind_impl(h, &note_id, &kind, base_rev)?;
+        if let Ok(mut writes) = writes.lock() {
+            writes.insert(
+                result.note.path.clone(),
+                (
+                    Instant::now(),
+                    blake3::hash(&h.vault.read(&result.note.path)?)
+                        .to_hex()
+                        .to_string(),
+                ),
+            );
+        }
+        Ok(result)
+    })
+    .await?;
+    if let Ok(guard) = state.sync_manager.lock() {
+        if let Some(mgr) = guard.as_ref() {
+            mgr.trigger_sync();
+        }
+    }
+    Ok(res)
+}
+
+#[tauri::command]
 pub async fn note_rename(
     state: State<'_, AppState>,
     note_id: String,
@@ -1673,6 +1708,7 @@ fn to_summary(
         path: rec.path.clone(),
         updated_at: rec.updated_at.clone(),
         tags,
+        kind: rec.kind.clone(),
     })
 }
 
@@ -1785,6 +1821,69 @@ pub(crate) fn save_impl(
     content: &str,
     base_rev: u64,
 ) -> Result<SaveResultDto, CommandError> {
+    // Identity is never lost by a save: re-inject the id if frontmatter was stripped,
+    // or stitch the existing frontmatter onto the edited body, and update `updated`.
+    write_note_impl(h, note_id, base_rev, |previous| {
+        let ts = vault::now_ts();
+        let (fm, old_body) = notium_core::frontmatter::split(previous);
+        let full_doc = if fm.is_some() {
+            let prefix_len = previous.len() - old_body.len();
+            let mut stitched = String::with_capacity(prefix_len + content.len());
+            stitched.push_str(&previous[..prefix_len]);
+            stitched.push_str(content);
+            notium_core::frontmatter::inject_notium_id(&stitched, note_id)
+        } else {
+            notium_core::frontmatter::inject_notium_id(content, note_id)
+        };
+        Some(notium_core::frontmatter::upsert_field(
+            &full_doc, "updated", &ts,
+        ))
+    })
+}
+
+/// Record how a note was created (`notium_kind` in its frontmatter, e.g. `checklist`).
+/// It lives in the file, so it syncs like any edit and every device shows the same icon.
+/// Setting the kind a note already has writes nothing.
+pub(crate) fn set_kind_impl(
+    h: &mut VaultHandle,
+    note_id: &str,
+    kind: &str,
+    base_rev: u64,
+) -> Result<SaveResultDto, CommandError> {
+    let kind = kind.trim();
+    if kind.is_empty()
+        || !kind
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(CommandError::InvalidFormat(kind.to_string()));
+    }
+    write_note_impl(h, note_id, base_rev, |previous| {
+        let (fm, _) = notium_core::frontmatter::split(previous);
+        let current = fm
+            .as_deref()
+            .and_then(|f| notium_core::frontmatter::field(f, notium_core::frontmatter::KIND_KEY));
+        if current.as_deref() == Some(kind) {
+            return None;
+        }
+        let with_id = notium_core::frontmatter::inject_notium_id(previous, note_id);
+        Some(notium_core::frontmatter::upsert_field(
+            &with_id,
+            notium_core::frontmatter::KIND_KEY,
+            kind,
+        ))
+    })
+}
+
+/// Shared write path of `save_impl` and `set_kind_impl`: check the base revision,
+/// build the new document from the file on disk (`None` keeps it as is), write it,
+/// re-index it and journal it for sync.
+fn write_note_impl(
+    h: &mut VaultHandle,
+    note_id: &str,
+    base_rev: u64,
+    build: impl FnOnce(&str) -> Option<String>,
+) -> Result<SaveResultDto, CommandError> {
     let rec = h
         .index
         .get_note(note_id)
@@ -1804,24 +1903,19 @@ pub(crate) fn save_impl(
     }
 
     let editor = parse_format(&rec.format)?;
-    // Identity is never lost by a save: re-inject the id if frontmatter was stripped,
-    // or stitch the existing frontmatter onto the edited body, and update `updated`.
-    let ts = vault::now_ts();
     let bytes = match editor {
         EditorKind::Markdown => {
             let previous = h.vault.read(&rec.path)?;
             let previous = String::from_utf8_lossy(&previous);
-            let (fm, old_body) = notium_core::frontmatter::split(&previous);
-            let full_doc = if fm.is_some() {
-                let prefix_len = previous.len() - old_body.len();
-                let mut stitched = String::with_capacity(prefix_len + content.len());
-                stitched.push_str(&previous[..prefix_len]);
-                stitched.push_str(content);
-                notium_core::frontmatter::inject_notium_id(&stitched, note_id)
-            } else {
-                notium_core::frontmatter::inject_notium_id(content, note_id)
-            };
-            notium_core::frontmatter::upsert_field(&full_doc, "updated", &ts).into_bytes()
+            match build(&previous) {
+                Some(doc) => doc.into_bytes(),
+                None => {
+                    return Ok(SaveResultDto {
+                        rev: current_rev,
+                        note: to_summary(h, &rec)?,
+                    })
+                }
+            }
         }
     };
 
@@ -2382,6 +2476,46 @@ mod tests {
         let read2 = read_impl(&h, &created.note.note_id).unwrap();
         assert_eq!(read2.rev, 1);
         assert!(read2.content.contains("hola"));
+    }
+
+    #[test]
+    fn note_kind_lives_in_the_file_and_survives_saves_and_reindex() {
+        let (_dir, mut h) = test_handle();
+        let created = create_impl(&mut h, "markdown", Some("Compra"), None).unwrap();
+        assert_eq!(created.note.kind, None);
+        let id = created.note.note_id.clone();
+
+        let marked = set_kind_impl(&mut h, &id, "checklist", 0).unwrap();
+        assert_eq!(marked.rev, 1);
+        assert_eq!(marked.note.kind.as_deref(), Some("checklist"));
+        // Setting the same kind again writes nothing (no new sync op).
+        let again = set_kind_impl(&mut h, &id, "checklist", 1).unwrap();
+        assert_eq!(again.rev, 1);
+
+        let saved = save_impl(&mut h, &id, "- [ ] leche", 1).unwrap();
+        assert_eq!(saved.note.kind.as_deref(), Some("checklist"));
+        let read = read_impl(&h, &id).unwrap();
+        assert_eq!(
+            read.content, "- [ ] leche",
+            "the kind stays out of the editor body"
+        );
+        let bytes = h.vault.read(&read.note.path).unwrap();
+        assert!(String::from_utf8_lossy(&bytes).contains("notium_kind: checklist"));
+
+        // Another device only gets the file: a cold index must find the kind in it.
+        h.index.clear_all().unwrap();
+        h.index.reconcile(&h.vault).unwrap();
+        let listed = list_impl(&h, None, None).unwrap();
+        let note = listed.iter().find(|n| n.note_id == id).unwrap();
+        assert_eq!(note.kind.as_deref(), Some("checklist"));
+    }
+
+    #[test]
+    fn set_kind_rejects_odd_values() {
+        let (_dir, mut h) = test_handle();
+        let created = create_impl(&mut h, "markdown", Some("X"), None).unwrap();
+        assert!(set_kind_impl(&mut h, &created.note.note_id, "a: b\nnotium_id: y", 0).is_err());
+        assert!(set_kind_impl(&mut h, &created.note.note_id, "", 0).is_err());
     }
 
     #[test]

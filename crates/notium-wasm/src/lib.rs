@@ -17,9 +17,10 @@ struct Extracted<'a> {
     plain_text: &'a str,
     out_links: &'a [OutLink],
     attachment_refs: &'a [String],
+    kind: Option<&'a str>,
 }
 
-/// Extract a Markdown note: JSON `{ title, tags, plain_text, out_links, attachment_refs }`.
+/// Extract a Markdown note: JSON `{ title, tags, plain_text, out_links, attachment_refs, kind }`.
 #[wasm_bindgen]
 pub fn extract_markdown(note_id: &str, text: &str) -> Result<String, JsError> {
     let doc = extract::extract(EditorKind::Markdown, note_id, text.as_bytes())
@@ -30,6 +31,7 @@ pub fn extract_markdown(note_id: &str, text: &str) -> Result<String, JsError> {
         plain_text: &doc.plain_text,
         out_links: &doc.out_links,
         attachment_refs: &doc.attachment_refs,
+        kind: doc.meta.kind.as_deref(),
     })?)
 }
 

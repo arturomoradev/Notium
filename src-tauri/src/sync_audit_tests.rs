@@ -687,3 +687,110 @@ fn wifi_only_attachments_wait_for_an_unmetered_network() {
         .is_blob_synced(&hash, "attachments/x.png")
         .unwrap());
 }
+
+// --- Conflict storm: typing on one device while another holds an older edit ---
+
+/// Notes whose file name marks them as a conflict copy.
+fn conflict_copies(h: &VaultHandle) -> Vec<String> {
+    h.index
+        .list_notes()
+        .unwrap()
+        .into_iter()
+        .filter(|r| !r.tombstoned && r.path.contains("(conflict "))
+        .map(|r| r.path)
+        .collect()
+}
+
+/// `a` types `n` saves on the first line; each one overlaps `b`'s edit.
+fn type_on(h: &mut VaultHandle, id: &str, who: &str, n: usize) {
+    for i in 1..=n {
+        save(h, id, &format!("uno {who} {}\ndos\n", "x".repeat(i)));
+    }
+}
+
+#[test]
+fn a_chain_of_saves_that_loses_makes_one_conflict_copy() {
+    let (_da, mut a, _db, mut b, id) = shared_note("uno\ndos\n");
+    // A types (12 autosaves); B edits the same line later, offline, so B wins.
+    type_on(&mut a, &id, "A", 12);
+    std::thread::sleep(Duration::from_millis(1100));
+    save(&mut b, &id, "uno B\ndos\n");
+    settle(&mut a, &mut b);
+
+    assert_eq!(live_notes(&a), live_notes(&b));
+    for h in [&a, &b] {
+        let copies = conflict_copies(h);
+        assert_eq!(copies.len(), 1, "one copy for A's typing: {copies:#?}");
+    }
+    // The copy holds A's last save, not an early keystroke.
+    let all = live_notes(&a);
+    assert!(
+        all.iter()
+            .any(|(_, t)| t.contains(&format!("uno A {}", "x".repeat(12)))),
+        "A's final text lost: {all:#?}"
+    );
+}
+
+#[test]
+fn a_chain_of_saves_that_wins_makes_one_conflict_copy() {
+    let (_da, mut a, _db, mut b, id) = shared_note("uno\ndos\n");
+    // B's older offline edit loses against A's later typing.
+    save(&mut b, &id, "uno B\ndos\n");
+    std::thread::sleep(Duration::from_millis(1100));
+    type_on(&mut a, &id, "A", 12);
+    settle(&mut a, &mut b);
+
+    assert_eq!(live_notes(&a), live_notes(&b));
+    for h in [&a, &b] {
+        let copies = conflict_copies(h);
+        assert_eq!(copies.len(), 1, "one copy for B's edit: {copies:#?}");
+    }
+}
+
+#[test]
+fn saves_pulled_one_cycle_at_a_time_extend_the_same_copy() {
+    let (_da, mut a, _db, mut b, id) = shared_note("uno\ndos\n");
+    // A types while B's copy is offline; B then edits the same line later
+    // (newer, so B wins) and pulls A's saves one sync cycle at a time.
+    let mut a_saves = Vec::new();
+    for i in 1..=6 {
+        save(&mut a, &id, &format!("uno A {}\ndos\n", "x".repeat(i)));
+        let ops = a.sync.get_unpushed_ops().unwrap();
+        let ids: Vec<&str> = ops.iter().map(|o| o.op_id.as_str()).collect();
+        a.sync.mark_ops_synced(&ids).unwrap();
+        a_saves.extend(ops);
+    }
+    std::thread::sleep(Duration::from_millis(1100));
+    save(&mut b, &id, "uno B\ndos\n");
+    let dev_b = dev(&b);
+    for op in &a_saves {
+        apply_pulled_ops(&mut b, std::slice::from_ref(op), &dev_b).unwrap();
+        let _ = b.index.reconcile(&b.vault);
+    }
+    let copies = conflict_copies(&b);
+    assert_eq!(copies.len(), 1, "a copy per pulled save: {copies:#?}");
+    let copy = String::from_utf8(b.vault.read(&copies[0]).unwrap()).unwrap();
+    assert!(copy.contains("uno A xxxxxx\n"), "copy left behind:\n{copy}");
+    settle(&mut a, &mut b);
+    assert_eq!(live_notes(&a), live_notes(&b));
+    assert_eq!(conflict_copies(&a).len(), 1, "{:#?}", conflict_copies(&a));
+}
+
+#[test]
+fn both_devices_typing_offline_settle_with_one_copy() {
+    let (_da, mut a, _db, mut b, id) = shared_note("uno\ndos\n");
+    type_on(&mut a, &id, "A", 8);
+    std::thread::sleep(Duration::from_millis(1100));
+    type_on(&mut b, &id, "B", 8);
+    settle(&mut a, &mut b);
+    assert_eq!(live_notes(&a), live_notes(&b));
+    assert_eq!(conflict_copies(&a).len(), 1, "{:#?}", conflict_copies(&a));
+    let all = live_notes(&a);
+    for who in ["A", "B"] {
+        let last = format!("uno {who} {}", "x".repeat(8));
+        assert!(
+            all.iter().any(|(_, t)| t.contains(&last)),
+            "{last} lost: {all:#?}"
+        );
+    }
+}

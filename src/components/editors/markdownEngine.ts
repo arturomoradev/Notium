@@ -44,6 +44,8 @@ import {
 import { makeLivePreviewField } from "./widgets/liveDecorations";
 import { inlineTitle } from "./widgets/inlineTitle";
 import { latexCalc } from "./calc/calcExtension";
+import { locateLine, parseTaskLine } from "../../lib/tasks/taskMeta";
+import { replaceLines } from "./widgets/listWidgets";
 
 export { invalidateEmbedCache };
 export type MarkdownViewMode = "live" | "source" | "reading";
@@ -55,6 +57,12 @@ export interface MarkdownEngine extends EditorEngine, FormattingEngine {
   getPlainText(): string;
   insertAttachment(path: string, mime: string): void;
   scrollToHeading(heading: string): boolean;
+  /** Rewrites line `index` (0-based, expected to read `raw`); false when it is no longer there. */
+  editLine(index: number, raw: string, transform: (line: string) => string): boolean;
+  /** Rewrites the note's lines with `fn` (null: no change), replacing only what changed. */
+  editLines(fn: (lines: string[]) => string[] | null): boolean;
+  /** Scrolls to line `index` (or where `raw` moved to), puts the caret at its end and flashes it. */
+  revealLine(index: number, raw?: string): boolean;
 }
 
 // Android keyboards read the raw "- [ ] " before the caret (CodeMirror uses EditContext
@@ -719,6 +727,58 @@ export function mountMarkdown(
         }
       }
       return false;
+    },
+    editLine(index: number, raw: string, transform: (line: string) => string): boolean {
+      const doc = view.state.doc;
+      const at = locateLine(doc.toString().split("\n"), index, raw);
+      if (at < 0) return false;
+      const line = doc.line(at + 1);
+      const next = transform(line.text);
+      if (next !== line.text) {
+        view.dispatch({
+          changes: { from: line.from, to: line.to, insert: next },
+          userEvent: "input.task",
+        });
+      }
+      return true;
+    },
+    editLines(fn: (lines: string[]) => string[] | null): boolean {
+      const lines = view.state.doc.toString().split("\n");
+      const next = fn(lines);
+      if (!next) return false;
+      replaceLines(view, lines, next);
+      return true;
+    },
+    revealLine(index: number, raw?: string): boolean {
+      const doc = view.state.doc;
+      const at = raw ? locateLine(doc.toString().split("\n"), index, raw) : index;
+      const n = (at < 0 ? index : at) + 1;
+      if (n < 1 || n > doc.lines) return false;
+      const line = doc.line(n);
+      // Caret after the task text but before its date chips, so they stay rendered.
+      const task = parseTaskLine(line.text);
+      const col =
+        task && task.tokens.length
+          ? Math.max(task.prefixLen, task.tokens[0].from - 1)
+          : line.length;
+      view.dispatch({
+        selection: { anchor: line.from + col },
+        effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+      });
+      requestAnimationFrame(() => {
+        try {
+          const dom = view.domAtPos(line.from).node;
+          const el = (dom instanceof HTMLElement ? dom : dom.parentElement)?.closest(".cm-line");
+          if (!el) return;
+          el.classList.remove("cm-line-flash");
+          void (el as HTMLElement).offsetWidth;
+          el.classList.add("cm-line-flash");
+          window.setTimeout(() => el.classList.remove("cm-line-flash"), 1600);
+        } catch {
+          // Off-screen or re-rendered: the caret already marks the line.
+        }
+      });
+      return true;
     },
     ...fmt,
   };

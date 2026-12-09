@@ -30,6 +30,7 @@ fn main() {
             "note_create",
             "note_read",
             "note_save",
+            "note_set_kind",
             "note_rename",
             "note_move",
             "note_delete",
@@ -51,6 +52,8 @@ fn main() {
             "resume_sync",
             "autostart_get",
             "autostart_set",
+            "take_opened_files",
+            "opened_file_save",
         ]),
     ))
     .expect("failed to run tauri-build");

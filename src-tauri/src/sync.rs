@@ -886,13 +886,27 @@ fn apply_pulled_ops(
     let now = vault::now_secs();
     let mut queue = h.sync.take_deferred_ops().map_err(sql_err)?;
     queue.extend(ops.iter().cloned());
+    // Our own ops (also those journaled under an earlier device id) and ops
+    // already applied (pull pages repeat) change nothing.
+    let mut fresh = Vec::with_capacity(queue.len());
+    for op in queue {
+        if op.device_id != device_id && !h.sync.is_known_op(&op.op_id).map_err(sql_err)? {
+            fresh.push(op);
+        }
+    }
+    let (queue, absorbed) = coalesce_save_chains(fresh);
+    for op in &absorbed {
+        // Kept as possible merge bases, as if applied one by one.
+        if let Some(content) = &op.content {
+            h.sync
+                .remember_content(&op.note_id, content, &sync::op_stamp(op))
+                .map_err(sql_err)?;
+        }
+        h.sync.observe_hlc(op.hlc, now).map_err(sql_err)?;
+        h.sync.mark_applied(&op.op_id).map_err(sql_err)?;
+    }
     let mut blocked = std::collections::HashSet::new();
     for op in &queue {
-        // Our own ops (also those journaled under an earlier device id) and ops
-        // already applied (pull pages repeat) change nothing.
-        if op.device_id == device_id || h.sync.is_known_op(&op.op_id).map_err(sql_err)? {
-            continue;
-        }
         h.sync.observe_hlc(op.hlc, now).map_err(sql_err)?;
         if blocked.contains(&op.note_id) {
             h.sync.defer_op(op).map_err(sql_err)?;
@@ -913,6 +927,51 @@ fn apply_pulled_ops(
         }
     }
     Ok((pulled, conflicts, any_local_change))
+}
+
+/// Fold each run of saves one device made to one note, each built on the one
+/// before (autosaves while typing), into its last save built on the first
+/// one's base. Applied one by one, each save of a run that conflicts here
+/// would conflict again and leave a copy of its own. Returns the ops to apply
+/// and the folded-away ones.
+fn coalesce_save_chains(ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
+    let is_save = |op: &Op| {
+        op.kind != sync::OpKind::Delete
+            && !op.purge
+            && op.content.is_some()
+            && !op.note_id.starts_with(FOLDER_OP_PREFIX)
+    };
+    let mut out: Vec<Op> = Vec::with_capacity(ops.len());
+    let mut absorbed = Vec::new();
+    // note id -> index in `out` of the latest op for that note.
+    let mut last: std::collections::HashMap<String, usize> = Default::default();
+    for op in ops {
+        if let Some(&i) = last.get(&op.note_id) {
+            let prev = &out[i];
+            let chained = is_save(prev)
+                && is_save(&op)
+                && prev.device_id == op.device_id
+                && op.base_hash.is_some()
+                && op.base_hash == prev.content.as_deref().map(notium_core::hash::content_hash);
+            if chained {
+                let mut first = std::mem::replace(&mut out[i], op);
+                let merged = &mut out[i];
+                merged.base_hash = first.base_hash.take();
+                merged.base_rev = first.base_rev;
+                if merged.kind != first.kind && first.kind == sync::OpKind::Create {
+                    merged.kind = sync::OpKind::Create;
+                }
+                if merged.path.is_none() {
+                    merged.path = first.path.take();
+                }
+                absorbed.push(first);
+                continue;
+            }
+        }
+        last.insert(op.note_id.clone(), out.len());
+        out.push(op);
+    }
+    (out, absorbed)
 }
 
 /// Apply one remote op (see `apply_pulled_ops`).
@@ -1089,17 +1148,47 @@ fn journal_merge_result(
             )
             .map_err(sql_err)?;
         let hlc = h.sync.tick_hlc(now).map_err(sql_err)?;
-        let create =
-            sync::local_create_op(device_id, &copy.note_id, copy.content.clone(), hlc, now)
-                .with_path(&copy.path);
-        h.sync.claim_path(&create).map_err(sql_err)?;
+        let current = h.sync.get_current(&copy.note_id).map_err(sql_err)?;
+        let (op, rev) = match (&copy.prev_hash, current) {
+            // A later save of the losing side: an update of the existing copy.
+            (Some(prev), Some((rev, _))) => (
+                sync::local_update_op(
+                    device_id,
+                    &copy.note_id,
+                    rev,
+                    copy.content.clone(),
+                    hlc,
+                    now,
+                )
+                .with_base(prev),
+                rev + 1,
+            ),
+            _ => {
+                let create =
+                    sync::local_create_op(device_id, &copy.note_id, copy.content.clone(), hlc, now)
+                        .with_path(&copy.path);
+                h.sync.claim_path(&create).map_err(sql_err)?;
+                (create, 0)
+            }
+        };
         h.sync
-            .set_current(&copy.note_id, 0, Some(&copy.content))
+            .set_current(&copy.note_id, rev, Some(&copy.content))
             .map_err(sql_err)?;
-        h.sync.append_journal(&create).map_err(sql_err)?;
+        h.sync.append_journal(&op).map_err(sql_err)?;
     }
     let merged = h.vault.read(rel_path)?;
     if op.content.as_deref() == Some(&merged[..]) {
+        return Ok(());
+    }
+    // Already announced (the note kept its version against several remote
+    // saves): one op is enough, and a fresh one per save would outrank them all.
+    let merged_hash = notium_core::hash::content_hash(&merged);
+    if h.sync
+        .latest_journal_hash(&op.note_id)
+        .map_err(sql_err)?
+        .as_deref()
+        == Some(&merged_hash)
+    {
         return Ok(());
     }
     let rev = h

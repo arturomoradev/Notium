@@ -467,6 +467,20 @@ impl SyncDb {
             .unwrap_or_default())
     }
 
+    /// Hash of the content of this device's latest journaled op for
+    /// `note_id`, if it has one with content.
+    pub fn latest_journal_hash(&self, note_id: &str) -> rusqlite::Result<Option<String>> {
+        let content: Option<Option<Vec<u8>>> = self
+            .conn
+            .query_row(
+                "SELECT content FROM journal WHERE note_id = ?1 ORDER BY rowid DESC LIMIT 1",
+                params![note_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(content.flatten().map(|c| hash::content_hash(&c)))
+    }
+
     /// This device's clock for a new local op at wall time `now` (Unix
     /// seconds): never behind any op seen, so a device whose clock is late
     /// still orders its later edits after what it already received.
@@ -599,6 +613,12 @@ impl SyncDb {
                 |r| r.get(0),
             )
             .optional()
+    }
+
+    pub fn delete_meta(&mut self, key: &str) -> rusqlite::Result<()> {
+        self.conn
+            .execute("DELETE FROM sync_meta WHERE key = ?1", params![key])?;
+        Ok(())
     }
 
     pub fn set_meta(&mut self, key: &str, value: &str) -> rusqlite::Result<()> {
@@ -817,6 +837,9 @@ pub struct ConflictCopy {
     pub note_id: String,
     pub path: String,
     pub content: Vec<u8>,
+    /// Hash of the copy's previous content when this updates an existing
+    /// copy (a later save of the losing side); `None` for a new copy.
+    pub prev_hash: Option<String>,
 }
 
 /// Apply a remote op to a device using 3-way Markdown merge.
@@ -907,6 +930,14 @@ pub fn apply_remote_ex(
         return Ok((ApplyOutcome::FastForward, None));
     }
 
+    // A later save of a version that already lost here (typing on a device
+    // that had not seen the winner yet) goes on in that conflict copy: one
+    // copy per conflict, not one per autosave.
+    if let Some(copy) = continue_lost_copy(db, vault, op, content, &theirs_hash, &mine_hash)? {
+        db.set_current(&op.note_id, rev, Some(&mine))?;
+        return Ok((ApplyOutcome::Merged { conflict: true }, Some(copy)));
+    }
+
     // Concurrent edits. The base is the content the op was built on (by hash;
     // revision numbers collide across devices); older ops name it by rev. An
     // unknown base merges against nothing, which conflicts instead of letting
@@ -951,21 +982,38 @@ pub fn apply_remote_ex(
     let mut parts = loser_stamp.splitn(3, ':');
     let loser_ts: u64 = parts.next().and_then(|t| t.parse().ok()).unwrap_or(0);
     let loser_device = parts.nth(1).unwrap_or("device");
-    let seed = format!("{}/{loser_hash}", op.note_id);
-    let copy_id = format!("note_{}", &hash::content_hash(seed.as_bytes())[..32]);
-    let loser_text = String::from_utf8_lossy(loser);
-    let has_id = frontmatter::split(&loser_text)
-        .0
-        .is_some_and(|fm| frontmatter::notium_id(&fm).is_some());
-    let copy_text = if has_id {
-        frontmatter::upsert_field(&loser_text, "notium_id", &copy_id)
-    } else {
-        frontmatter::inject_notium_id(&loser_text, &copy_id)
+    // Named after the shared base and the losing device, not the losing
+    // content: every device that sees this conflict, whichever save of the
+    // losing side it saw first, derives the same copy.
+    let seed = match &op.base_hash {
+        Some(base) => format!("{}/{base}/{loser_device}", op.note_id),
+        None => format!("{}/{loser_hash}", op.note_id),
     };
+    let copy_id = format!("note_{}", &hash::content_hash(seed.as_bytes())[..32]);
+    let mut copy_path = merge::conflict_copy_path(path, loser_device, loser_ts);
+    let mut n = 2;
+    while vault
+        .read(&copy_path)
+        .ok()
+        .is_some_and(|b| embedded_id(&b).is_some_and(|id| id != copy_id))
+    {
+        // Another copy already has this name (two conflicts in one second).
+        let (stem, ext) = copy_path
+            .rsplit_once('.')
+            .map_or((copy_path.as_str(), ""), |(s, e)| (s, e));
+        let stem = stem.trim_end_matches(&format!(" {}", n - 1)).to_string();
+        copy_path = if ext.is_empty() {
+            format!("{stem} {n}")
+        } else {
+            format!("{stem} {n}.{ext}")
+        };
+        n += 1;
+    }
     let copy = ConflictCopy {
+        content: with_copy_id(loser, &copy_id),
         note_id: copy_id,
-        path: merge::conflict_copy_path(path, loser_device, loser_ts),
-        content: copy_text.into_bytes(),
+        path: copy_path,
+        prev_hash: None,
     };
     if !mine_wins {
         vault.write_atomic(path, winner).map_err(rusqlite_err)?;
@@ -973,8 +1021,103 @@ pub fn apply_remote_ex(
     vault
         .write_atomic(&copy.path, &copy.content)
         .map_err(rusqlite_err)?;
+    if mine_wins {
+        remember_lost(db, &op.note_id, loser_hash, &copy)?;
+    }
     db.set_current(&op.note_id, rev, Some(winner))?;
     Ok((ApplyOutcome::Merged { conflict: true }, Some(copy)))
+}
+
+/// `content` with its `notium_id` set to `copy_id` (added when missing).
+fn with_copy_id(content: &[u8], copy_id: &str) -> Vec<u8> {
+    let text = String::from_utf8_lossy(content);
+    let has_id = frontmatter::split(&text)
+        .0
+        .is_some_and(|fm| frontmatter::notium_id(&fm).is_some());
+    if has_id {
+        frontmatter::upsert_field(&text, "notium_id", copy_id)
+    } else {
+        frontmatter::inject_notium_id(&text, copy_id)
+    }
+    .into_bytes()
+}
+
+fn embedded_id(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    frontmatter::split(text)
+        .0
+        .as_deref()
+        .and_then(frontmatter::notium_id)
+}
+
+fn lost_key(note_id: &str, hash: &str) -> String {
+    format!("lost:{note_id}:{hash}")
+}
+
+/// Record that the remote content `hash` of `note_id` lost into `copy`, so a
+/// later save built on it continues that copy (see `continue_lost_copy`).
+fn remember_lost(
+    db: &mut SyncDb,
+    note_id: &str,
+    hash: &str,
+    copy: &ConflictCopy,
+) -> rusqlite::Result<()> {
+    db.set_meta(
+        &lost_key(note_id, hash),
+        &format!("{}\n{}", copy.note_id, copy.path),
+    )
+}
+
+/// When `op` builds on a remote version that lost here into a conflict copy,
+/// and still loses against the note as it is now, write it to that copy.
+/// `None` when it does not apply: the copy was edited or deleted here, or the
+/// op is newer than the note (then the usual conflict rules decide).
+fn continue_lost_copy(
+    db: &mut SyncDb,
+    vault: &LocalVault,
+    op: &Op,
+    content: &[u8],
+    theirs_hash: &str,
+    mine_hash: &str,
+) -> rusqlite::Result<Option<ConflictCopy>> {
+    let Some(base) = &op.base_hash else {
+        return Ok(None);
+    };
+    let key = lost_key(&op.note_id, base);
+    let Some(entry) = db.get_meta(&key)? else {
+        return Ok(None);
+    };
+    let Some((copy_id, copy_path)) = entry.split_once('\n') else {
+        return Ok(None);
+    };
+    // The same winner rule as a new conflict (see `apply_remote_ex`).
+    let mut mine_stamp = db.content_stamp(&op.note_id, mine_hash)?;
+    if mine_stamp.is_empty() {
+        mine_stamp = db.latest_local_stamp(&op.note_id)?;
+    }
+    let mine_wins = mine_stamp.is_empty() || mine_stamp > op_stamp(op);
+    if !mine_wins || db.is_tombstoned(copy_id)? {
+        return Ok(None);
+    }
+    let Some((_, copy_hash)) = db.get_current(copy_id)? else {
+        return Ok(None);
+    };
+    let on_disk = vault.read(copy_path).ok();
+    if on_disk.as_deref().map(hash::content_hash) != Some(copy_hash.clone()) {
+        return Ok(None);
+    }
+    let copy = ConflictCopy {
+        note_id: copy_id.to_string(),
+        path: copy_path.to_string(),
+        content: with_copy_id(content, copy_id),
+        prev_hash: Some(copy_hash),
+    };
+    vault
+        .write_atomic(&copy.path, &copy.content)
+        .map_err(rusqlite_err)?;
+    db.delete_meta(&key)?;
+    remember_lost(db, &op.note_id, theirs_hash, &copy)?;
+    Ok(Some(copy))
 }
 
 /// Give both versions the later `updated:` frontmatter value, so the field

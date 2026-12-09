@@ -48,6 +48,9 @@
       getEngine: () => engine,
       setViewMode: (mode: "edit" | "reading", source = false) => syncMode(mode, source),
       scrollToHeading: (heading: string) => engine?.scrollToHeading(heading) ?? false,
+      editLine: (index, raw, transform) => engine?.editLine(index, raw, transform) ?? false,
+      revealLine: (index, raw) => engine?.revealLine(index, raw) ?? false,
+      editLines: (fn) => engine?.editLines(fn) ?? false,
     };
     onReady(registeredHandle);
     engine.setContent(content);

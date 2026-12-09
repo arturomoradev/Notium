@@ -39,6 +39,8 @@ export interface NoteSummaryDto {
   path: string;
   updated_at: string | null;
   tags: string[];
+  /** `notium_kind` from frontmatter (e.g. `checklist`): synced, picks the tree icon. */
+  kind?: string | null;
 }
 
 export interface NoteContentDto {

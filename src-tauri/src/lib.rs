@@ -74,6 +74,18 @@ pub fn run() {
             win_shortcut::ensure_start_menu_shortcut(app.config().identifier.clone());
             #[cfg(windows)]
             tray::setup(app)?;
+            // A click on one of Notium's notifications (task reminder, update notice) brings
+            // the window back, also from the tray; the webview then opens what it points to.
+            #[cfg(windows)]
+            {
+                use tauri_plugin_notification::NotificationExt;
+                let handle = app.handle().clone();
+                let _ = app.notification().on_action(move |performed| {
+                    if performed.action_id() == "tap" {
+                        tray::show(&handle);
+                    }
+                });
+            }
             #[cfg(desktop)]
             {
                 if let Some(window) = app.get_webview_window("main") {
@@ -114,6 +126,7 @@ pub fn run() {
             commands::note_create,
             commands::note_read,
             commands::note_save,
+            commands::note_set_kind,
             commands::note_rename,
             commands::note_move,
             commands::note_delete,
@@ -159,4 +172,39 @@ pub fn run() {
             let _ = (app_handle, event);
         }
     });
+}
+
+#[cfg(test)]
+mod command_permission_tests {
+    /// Every command in `generate_handler!` must also be in the app manifest (build.rs) and
+    /// allowed in the main window's capability: otherwise Tauri rejects the call at runtime
+    /// ("not allowed"), as happened with "Open with" on Windows.
+    #[test]
+    fn every_registered_command_is_allowed() {
+        let lib = include_str!("lib.rs");
+        let build = include_str!("../build.rs");
+        let capability = include_str!("../capabilities/default.json");
+        let start = lib
+            .find("generate_handler![")
+            .expect("generate_handler! block");
+        let block = &lib[start..start + lib[start..].find(']').expect("end of block")];
+        let commands: Vec<&str> = block
+            .lines()
+            .skip(1)
+            .filter_map(|l| l.trim().trim_end_matches(',').rsplit("::").next())
+            .filter(|c| !c.is_empty())
+            .collect();
+        assert!(commands.len() > 10, "parsed too few commands: {commands:?}");
+        for c in commands {
+            assert!(
+                build.contains(&format!("\"{c}\"")),
+                "{c} missing from build.rs"
+            );
+            let perm = format!("\"allow-{}\"", c.replace('_', "-"));
+            assert!(
+                capability.contains(&perm),
+                "{perm} missing from capabilities/default.json"
+            );
+        }
+    }
 }

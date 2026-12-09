@@ -18,6 +18,8 @@ export interface Extracted {
   plain_text: string;
   out_links: OutLink[];
   attachment_refs: string[];
+  /** `notium_kind` from frontmatter (e.g. `checklist`). */
+  kind: string | null;
 }
 
 /**

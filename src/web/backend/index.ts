@@ -35,6 +35,7 @@ import {
   renameNote,
   restoreTrash,
   saveNote,
+  setNoteKind,
   searchNotes,
   suggestTitles,
 } from "./notes.ts";
@@ -88,6 +89,7 @@ const handlers: Handlers = {
   note_list: ({ tag }) => listNotes(tag),
   note_read: ({ noteId }) => readNote(noteId),
   note_save: ({ noteId, content, baseRev }) => saveNote(noteId, content, baseRev),
+  note_set_kind: ({ noteId, kind, baseRev }) => setNoteKind(noteId, kind, baseRev),
   note_create: ({ title, folder }) => createNote(title, folder),
   note_rename: ({ noteId, newTitle }) => renameNote(noteId, newTitle),
   note_move: ({ noteId, folder }) => moveNote(noteId, folder),

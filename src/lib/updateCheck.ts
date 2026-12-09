@@ -7,6 +7,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { t } from "./i18n";
 import { openExternal } from "./openExternal";
+import { androidBridge, clearAndroidTap, takeAndroidTapId } from "./notificationTap";
 
 export type UpdateFrequency = "daily" | "weekly" | "monthly" | "manual";
 export type UpdateInfo = { version: string; url: string };
@@ -99,19 +100,20 @@ async function notifyUpdate(u: UpdateInfo): Promise<void> {
 /** Opens the release page when the update notification is tapped. Call once at startup. */
 export function listenUpdateNotificationTap(): Promise<{ unregister(): Promise<void> } | null> {
   if (!updateCheckSupported) return Promise.resolve(null);
-  const bridge = (window as unknown as { NotiumAndroid?: { takeNotificationTapId(): number } })
-    .NotiumAndroid;
+  const bridge = androidBridge();
   // Android: the plugin event has no id and is lost on a cold start, so ask MainActivity which notification was tapped.
-  if (bridge) openPendingRelease(bridge.takeNotificationTapId() === NOTIFICATION_ID, undefined);
+  if (bridge) openPendingRelease(takeAndroidTapId() === NOTIFICATION_ID, undefined);
   return onAction((e) => {
     if (e.actionId !== "tap") return;
-    if (bridge) openPendingRelease(bridge.takeNotificationTapId() === NOTIFICATION_ID, undefined);
-    else openPendingRelease(true, e.notification?.extra?.url);
+    if (bridge) openPendingRelease(takeAndroidTapId() === NOTIFICATION_ID, undefined);
+    // Desktop: only the update notice itself (other notifications, like task reminders, also tap).
+    else openPendingRelease(e.notification?.id === NOTIFICATION_ID, e.notification?.extra?.url);
   }).catch(() => null);
 }
 
 function openPendingRelease(tapped: boolean, url: unknown): void {
   if (!tapped) return;
+  clearAndroidTap();
   try {
     url ??= localStorage.getItem(PENDING_KEY);
     localStorage.removeItem(PENDING_KEY);

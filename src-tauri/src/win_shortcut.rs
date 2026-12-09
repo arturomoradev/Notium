@@ -45,7 +45,8 @@ fn create(aumid: &str) -> Result<(), Box<dyn std::error::Error>> {
         let store: IPropertyStore = link.cast()?;
         store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(aumid))?;
         store.Commit()?;
-        link.cast::<IPersistFile>()?.Save(&HSTRING::from(lnk.as_os_str()), true)?;
+        link.cast::<IPersistFile>()?
+            .Save(&HSTRING::from(lnk.as_os_str()), true)?;
     }
     log::info!("Created Start Menu shortcut {}", lnk.display());
     Ok(())

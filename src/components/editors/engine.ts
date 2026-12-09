@@ -31,4 +31,7 @@ export interface EditorHandle {
   getEngine(): FormattingEngine | undefined;
   setViewMode?(mode: "edit" | "reading", sourceMode?: boolean): void;
   scrollToHeading?(heading: string): boolean;
+  editLine?(index: number, raw: string, transform: (line: string) => string): boolean;
+  revealLine?(index: number, raw?: string): boolean;
+  editLines?(fn: (lines: string[]) => string[] | null): boolean;
 }

@@ -5,7 +5,14 @@ import { editBlockEffect, editingBlockField, forceDecorationsEffect } from "./ca
 
 const PERSISTENT_LANGS = new Set(["mermaid", "math", "latex", "tex"]);
 import { isolateMarkdownFrontmatter } from "../markdownFormatting";
-import { BulletWidget, CheckboxWidget, NumberWidget } from "./listWidgets";
+import {
+  BulletWidget,
+  CheckboxWidget,
+  NumberWidget,
+  TaskMenuWidget,
+  TaskMetaChipWidget,
+} from "./listWidgets";
+import { parseTaskLine, type ParsedTask } from "../../../lib/tasks/taskMeta";
 import { imageProtection } from "./imageActions";
 import {
   AttachmentWidget,
@@ -260,6 +267,7 @@ export function buildLiveDecorations(
       occupied.push([from, to]);
     };
 
+    let task: ParsedTask | null = null;
     let m = /^(#{1,6})\s+/.exec(text);
     const isHeading = !!m;
     // List/quote markers show raw only while the cursor sits inside them.
@@ -278,6 +286,7 @@ export function buildLiveDecorations(
         decos.push(Decoration.replace({}).range(start + m[1].length, start + m[0].length));
       }
     } else if ((m = /^(\s*)- \[([ xX])\]\s+/.exec(text))) {
+      task = parseTaskLine(text);
       occupy(0, m[0].length);
       if (m[2] !== " " && start + m[0].length < line.to) {
         decos.push(Decoration.mark({ class: "cm-strike" }).range(start + m[0].length, line.to));
@@ -338,6 +347,22 @@ export function buildLiveDecorations(
     const lineDecosFrom = decos.length;
     // Images stay rendered while the caret touches them (see imageActions).
     const images: [number, number][] = [];
+
+    // 0. Task due date / reminder tokens become chips, and every task gets its ⋮ menu.
+    if (task) {
+      for (const tk of task.tokens) {
+        if (isOccupied(tk.from, tk.to)) continue;
+        occupy(tk.from, tk.to);
+        decos.push(
+          Decoration.replace({
+            widget: new TaskMetaChipWidget(tk.kind, task.meta, task.checked),
+          }).range(start + tk.from, start + tk.to),
+        );
+      }
+      // The ⋮ sits at the right edge of the line (CSS), which keeps room for it.
+      decos.push(Decoration.line({ class: "cm-task-line" }).range(start));
+      decos.push(Decoration.widget({ widget: new TaskMenuWidget(), side: 1 }).range(line.to));
+    }
 
     // 1. Inline code first so backtick-wrapped examples (`[[#Sección]]`, `$x$`, etc.) are protected
     addInlineMark(start, text, /`([^`\n]+?)`/g, 1, "cm-inline-code", decos, isOccupied, occupy);

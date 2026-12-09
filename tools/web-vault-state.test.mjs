@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   applyRemote,
   emptyState,
+  infoOf,
   folderOp,
   localOp,
   newDoc,
@@ -245,4 +246,15 @@ test("names arrive and are made in NFC, like on the devices", async () => {
   assert.equal(s.notes.n1.path, "notes/markdown/Café.md");
   applyRemote(s, [op({ op_id: "f1", note_id: "folder:México", content: null })], "web");
   assert.ok(s.folders["México"]);
+});
+
+test("a synced note's kind comes from its frontmatter and survives a body save", () => {
+  const s = emptyState();
+  const doc = "---\nnotium_id: n1\nnotium_kind: checklist\ncreated: 10\nupdated: 10\n---\n";
+  applyRemote(s, [op({ kind: "Create", new_rev: 0, content: bytes(doc) })], "web");
+  assert.equal(infoOf(s.notes.n1).kind, "checklist");
+  const saved = stitchDoc(s.notes.n1.doc, "- [ ] leche\n", "n1", 20);
+  assert.match(saved, /notium_kind: checklist/);
+  assert.equal(infoOf({ ...s.notes.n1, doc: saved }).kind, "checklist");
+  assert.equal(infoOf({ id: "n2", doc: newDoc("n2", 10) }).kind ?? null, null);
 });

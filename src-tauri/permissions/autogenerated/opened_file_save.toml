@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-opened-file-save"
+description = "Enables the opened_file_save command without any pre-configured scope."
+commands.allow = ["opened_file_save"]
+
+[[permission]]
+identifier = "deny-opened-file-save"
+description = "Denies the opened_file_save command without any pre-configured scope."
+commands.deny = ["opened_file_save"]

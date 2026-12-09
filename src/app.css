@@ -343,9 +343,6 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition:
-    background 0.12s,
-    color 0.12s;
 }
 
 .ribbon-btn:hover {
@@ -389,8 +386,8 @@ body {
   align-items: center;
   justify-content: center;
   transition:
-    background 0.12s,
-    color 0.12s;
+    background var(--motion-effects-fast),
+    color var(--motion-effects-fast);
   white-space: nowrap;
 }
 
@@ -424,8 +421,8 @@ body {
   align-items: center;
   justify-content: center;
   transition:
-    background 0.12s,
-    color 0.12s;
+    background var(--motion-effects-fast),
+    color var(--motion-effects-fast);
 }
 
 .desktop-tool-btn:hover {
@@ -455,21 +452,66 @@ body {
 
 /* Docked sidebars slide in and out; the editor widens/narrows with them.
    `visibility` waits for the slide so closed drawers leave the tab order. */
+/* ---------- Motion system (M3 Expressive) ----------
+   Every transition and entry animation takes its timing from these tokens.
+   Pick the speed by the element's size or travel (fast: buttons, switches, small
+   popovers; default: sheets, drawers, the calculator; slow: full-screen changes)
+   and the type by the property: spatial (position, scale, size) may overshoot,
+   effects (color, opacity, background, border-radius) never does.
+   M3's springs have no CSS form; these are their published bezier approximations.
+   `--motion-speed` scales every duration at once (1 = M3's own timing); the
+   JavaScript animations read the same tokens through `src/lib/motion.ts`.
+   Looping indicators (spinners, marquee, caret blink) are not transitions and
+   keep their own timing. */
 :root {
-  /* M3 Expressive "default spatial" spring, approximated as a bezier (springs have no CSS form). */
-  --drawer-ease: cubic-bezier(0.38, 1.21, 0.22, 1);
-  --drawer-duration: 0.45s;
-  --m3-ease-fast-spatial: cubic-bezier(0.42, 1.67, 0.21, 0.9);
-  /* Bouncier than M3's own slow spring, whose overshoot is under 1px on the FAB menu. */
-  --m3-ease-slow-spatial: cubic-bezier(0.4, 1.4, 0.4, 1.1);
-  --m3-ease-effects: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --motion-speed: 0.8;
+
+  --motion-ease-spatial-fast: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --motion-ease-spatial-default: cubic-bezier(0.38, 1.21, 0.22, 1);
+  --motion-ease-spatial-slow: cubic-bezier(0.39, 1.29, 0.35, 0.98);
+  --motion-ease-effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --motion-ease-effects-default: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --motion-ease-effects-slow: cubic-bezier(0.34, 0.88, 0.34, 1);
+
+  --motion-dur-spatial-fast: calc(350ms * var(--motion-speed));
+  --motion-dur-spatial-default: calc(500ms * var(--motion-speed));
+  --motion-dur-spatial-slow: calc(650ms * var(--motion-speed));
+  --motion-dur-effects-fast: calc(150ms * var(--motion-speed));
+  --motion-dur-effects-default: calc(200ms * var(--motion-speed));
+  --motion-dur-effects-slow: calc(300ms * var(--motion-speed));
+
+  /* Duration + curve, for `transition: <property> var(--motion-…)`. */
+  --motion-spatial-fast: var(--motion-dur-spatial-fast) var(--motion-ease-spatial-fast);
+  --motion-spatial-default: var(--motion-dur-spatial-default) var(--motion-ease-spatial-default);
+  --motion-spatial-slow: var(--motion-dur-spatial-slow) var(--motion-ease-spatial-slow);
+  --motion-effects-fast: var(--motion-dur-effects-fast) var(--motion-ease-effects-fast);
+  --motion-effects-default: var(--motion-dur-effects-default) var(--motion-ease-effects-default);
+  --motion-effects-slow: var(--motion-dur-effects-slow) var(--motion-ease-effects-slow);
+
+  /* Older names, kept as aliases of the tokens above. */
+  --m3-ease-fast-spatial: var(--motion-ease-spatial-fast);
+  --m3-ease-effects: var(--motion-ease-effects-default);
+}
+
+/* Reduced motion, in one place: nothing travels or bounces, and fades stay short
+   because a fade doesn't cause motion sickness. JavaScript animations read the
+   same zeroed tokens. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-dur-spatial-fast: 0ms;
+    --motion-dur-spatial-default: 0ms;
+    --motion-dur-spatial-slow: 0ms;
+    --motion-dur-effects-fast: 100ms;
+    --motion-dur-effects-default: 100ms;
+    --motion-dur-effects-slow: 100ms;
+  }
 }
 
 :root:not(.is-compact) .sidebar,
 :root:not(.is-compact) .panel {
   position: relative;
   transition:
-    margin var(--drawer-duration) var(--drawer-ease),
+    margin var(--motion-spatial-default),
     visibility 0s;
 }
 
@@ -477,8 +519,8 @@ body {
   margin-left: calc(-1 * var(--sidebar-width, 280px));
   visibility: hidden;
   transition:
-    margin var(--drawer-duration) var(--drawer-ease),
-    visibility 0s var(--drawer-duration);
+    margin var(--motion-spatial-default),
+    visibility 0s var(--motion-dur-spatial-default);
 }
 
 .drawer-head {
@@ -520,8 +562,8 @@ body {
   border-radius: 16px;
   border: 1px solid transparent;
   transition:
-    background 0.12s,
-    border-color 0.12s;
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -540,9 +582,9 @@ body {
   border-radius: 16px;
   text-align: center;
   transition:
-    background 0.12s,
-    border-color 0.12s,
-    color 0.12s;
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast),
+    color var(--motion-effects-fast);
 }
 
 .tree-root-dropzone.drop-target {
@@ -912,7 +954,7 @@ body {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background var(--motion-effects-fast);
 }
 
 .mobile-view-selector:hover {
@@ -1145,8 +1187,8 @@ body {
   border-color: var(--accent);
   color: var(--on-accent);
   transition:
-    border-radius 0.5s var(--m3-ease-effects),
-    transform 0.35s var(--m3-ease-fast-spatial);
+    border-radius var(--motion-effects-default),
+    transform var(--motion-spatial-fast);
 }
 
 .create-fab.open .create-fab-main {
@@ -1160,18 +1202,18 @@ body {
 .create-fab-main .notium-icon {
   grid-area: 1 / 1;
   transition:
-    opacity 0.35s ease-in-out,
-    transform 0.9s var(--m3-ease-slow-spatial);
+    opacity var(--motion-effects-fast),
+    transform var(--motion-spatial-fast);
 }
 
 .create-fab-main .notium-icon:last-child {
   opacity: 0;
-  transform: rotate(-180deg) scale(0.5);
+  transform: rotate(-180deg) scale(0.7);
 }
 
 .create-fab.open .create-fab-main .notium-icon:first-child {
   opacity: 0;
-  transform: rotate(180deg) scale(0.5);
+  transform: rotate(180deg) scale(0.7);
 }
 
 .create-fab.open .create-fab-main .notium-icon:last-child {
@@ -1192,11 +1234,12 @@ body {
   transform-origin: right bottom;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(32px) scale(0.7);
+  transform: translateY(12px) scale(0.92);
+  /* Closing bounces too, on the same quick spring as opening. */
   transition:
-    opacity 0.3s ease-in-out,
-    transform 0.5s var(--m3-ease-slow-spatial),
-    visibility 0.5s;
+    opacity var(--motion-effects-fast),
+    transform var(--motion-spatial-fast),
+    visibility 0s var(--motion-dur-spatial-fast);
 }
 
 .create-fab.open .create-fab-option {
@@ -1204,23 +1247,15 @@ body {
   visibility: visible;
   transform: none;
   transition:
-    opacity 0.4s ease-in-out,
-    transform 0.9s var(--m3-ease-slow-spatial),
+    opacity var(--motion-effects-default),
+    transform var(--motion-spatial-fast),
     visibility 0s;
 }
 
 /* Opening starts with the option nearest the FAB, closing with the farthest. */
 .create-fab.open .create-fab-option:nth-child(1),
 .create-fab:not(.open) .create-fab-option:nth-child(2) {
-  transition-delay: 0.1s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .create-fab .create-fab-main,
-  .create-fab .notium-icon,
-  .create-fab .create-fab-option:nth-child(n) {
-    transition: none;
-  }
+  transition-delay: 40ms;
 }
 
 .empty {
@@ -1317,7 +1352,7 @@ body {
   border-radius: 16px;
   box-shadow: var(--shadow);
   font-size: 13px;
-  animation: opened-file-notice-in 160ms ease-out;
+  animation: opened-file-notice-in var(--motion-spatial-fast) both;
 }
 /* Clear of the floating format toolbar (.toolbar-anchor). */
 .opened-file-notice.above-toolbar {
@@ -1391,11 +1426,6 @@ body {
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .opened-file-notice {
-    animation: none;
   }
 }
 
@@ -1514,7 +1544,7 @@ body {
   -webkit-user-select: none;
   outline: none;
   max-height: calc(100vh - 120px);
-  animation: sci-in 220ms var(--m3-ease-fast-spatial, ease) both;
+  animation: sci-in var(--motion-spatial-default) both;
 }
 
 @keyframes sci-in {
@@ -1834,9 +1864,9 @@ body {
   cursor: pointer;
   touch-action: manipulation;
   transition:
-    border-radius 0.2s var(--m3-ease-effects, ease),
-    transform 0.3s var(--m3-ease-fast-spatial, ease),
-    background 0.15s var(--m3-ease-effects, ease);
+    border-radius var(--motion-effects-default),
+    transform var(--motion-spatial-fast),
+    background var(--motion-effects-fast);
 }
 
 .sci-key:hover {
@@ -1960,7 +1990,7 @@ body {
   justify-content: center;
   border-radius: 9999px;
   touch-action: manipulation;
-  transition: background 0.15s var(--m3-ease-effects, ease);
+  transition: background var(--motion-effects-fast);
 }
 
 .sci-dpad button:active {
@@ -2124,7 +2154,7 @@ textarea,
   color: var(--accent-text);
   font-weight: 500;
   text-decoration: none;
-  transition: background 0.12s;
+  transition: background var(--motion-effects-fast);
 }
 
 .cm-wiki-link-pill:hover {
@@ -2305,8 +2335,8 @@ textarea,
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   transition:
-    outline-color 0.12s,
-    opacity 0.12s;
+    outline-color var(--motion-effects-fast),
+    opacity var(--motion-effects-fast);
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
@@ -2682,8 +2712,8 @@ textarea,
   margin-right: calc(-1 * var(--panel-width, 280px));
   visibility: hidden;
   transition:
-    margin var(--drawer-duration) var(--drawer-ease),
-    visibility 0s var(--drawer-duration);
+    margin var(--motion-spatial-default),
+    visibility 0s var(--motion-dur-spatial-default);
 }
 
 .panel-head {
@@ -2889,7 +2919,7 @@ textarea,
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--motion-effects-fast);
 }
 
 .bl-create-ghost-btn:hover {
@@ -3114,7 +3144,7 @@ textarea,
   border: none;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s;
+  transition: background var(--motion-effects-fast);
 }
 
 .switch.on {
@@ -3129,7 +3159,7 @@ textarea,
   height: 18px;
   border-radius: 50%;
   background: #fff;
-  transition: transform 0.15s;
+  transition: transform var(--motion-spatial-fast);
 }
 
 .switch.on .knob {
@@ -3449,7 +3479,7 @@ button.primary:disabled {
   height: 100%;
   background: var(--accent);
   border-radius: 999px;
-  transition: width 0.16s ease;
+  transition: width var(--motion-effects-default);
 }
 
 .vault-delete-confirm {
@@ -3521,7 +3551,10 @@ button.primary:disabled {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast),
+    color var(--motion-effects-fast);
 }
 
 .att-tab-btn:hover {
@@ -3567,8 +3600,8 @@ button.primary:disabled {
   border-radius: 16px;
   padding: 10px;
   transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color var(--motion-effects-fast),
+    box-shadow var(--motion-effects-fast);
 }
 
 .attachment-card:hover {
@@ -3673,8 +3706,8 @@ button.primary:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
   transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+    background var(--motion-effects-fast),
+    border-color var(--motion-effects-fast);
 }
 
 .att-ref-pill:hover {
@@ -3707,7 +3740,7 @@ button.primary:disabled {
 
 /* Smooth swipe-up animation for settings panel */
 .settings-modal.settings-sheet {
-  animation: settingsSwipeIn 0.4s var(--drawer-ease) both;
+  animation: settingsSwipeIn var(--motion-spatial-default) both;
 }
 
 @keyframes settingsSwipeIn {
@@ -3723,7 +3756,7 @@ button.primary:disabled {
 
 /* `translate` (not transform) so the entry animation's fill doesn't override the drag offset. */
 .settings-modal {
-  transition: translate 0.2s var(--drawer-ease);
+  transition: translate var(--motion-spatial-fast);
 }
 
 .settings-modal.dragging {
@@ -3782,7 +3815,7 @@ button.primary:disabled {
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background var(--motion-effects-fast);
 }
 
 .icon-btn:hover {
@@ -4117,7 +4150,7 @@ button.primary:disabled {
   z-index: 55;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--drawer-duration) var(--drawer-ease);
+  transition: opacity var(--motion-dur-spatial-default) var(--motion-ease-effects-default);
 }
 
 .backdrop.visible {
@@ -4127,12 +4160,6 @@ button.primary:disabled {
 
 .backdrop.dragging {
   transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --drawer-duration: 0s;
-  }
 }
 
 /* ---------- Icons & Mobile responsive (< 768px) ---------- */
@@ -4226,7 +4253,7 @@ button.primary:disabled {
   width: 300px;
   z-index: 60;
   transform: translateX(-100%);
-  transition: transform var(--drawer-duration) var(--drawer-ease);
+  transition: transform var(--motion-spatial-default);
   box-shadow: 2px 0 16px rgba(0, 0, 0, 0.5);
 }
 
@@ -4242,7 +4269,7 @@ button.primary:disabled {
   width: 300px;
   z-index: 60;
   transform: translateX(100%);
-  transition: transform var(--drawer-duration) var(--drawer-ease);
+  transition: transform var(--motion-spatial-default);
   box-shadow: -2px 0 16px rgba(0, 0, 0, 0.5);
 }
 
@@ -4523,21 +4550,6 @@ button.primary:disabled {
   border-bottom: none;
 }
 
-:root.is-compact .settings-modal.settings-sheet {
-  animation: settingsSwipeMobile 0.45s var(--drawer-ease) both;
-}
-
-@keyframes settingsSwipeMobile {
-  from {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
 :root.is-compact .settings-header {
   grid-template-columns: 44px 1fr 44px;
   padding: 8px 16px 14px;
@@ -4741,7 +4753,7 @@ button.primary:disabled {
   color: var(--text);
   font-size: 13px;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--motion-effects-fast);
 }
 
 .sync-input:focus {
@@ -4771,7 +4783,9 @@ button.primary:disabled {
   color: var(--muted);
   cursor: pointer;
   font-size: 12px;
-  transition: all 0.15s ease;
+  transition:
+    border-color var(--motion-effects-fast),
+    color var(--motion-effects-fast);
 }
 
 .sync-indicator-btn:hover {
@@ -4903,7 +4917,7 @@ button.primary:disabled {
   display: flex;
   gap: 4px;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--motion-effects-fast);
   cursor: default;
 }
 .cm-block-actions-top {
@@ -5210,9 +5224,9 @@ button:focus-visible {
   border-radius: 50%;
   background: var(--panel-2);
   transition:
-    border-radius 0.2s var(--m3-ease-effects),
-    transform 0.35s var(--m3-ease-fast-spatial),
-    background 0.2s var(--m3-ease-effects);
+    border-radius var(--motion-effects-default),
+    transform var(--motion-spatial-fast),
+    background var(--motion-effects-default);
 }
 
 .floating-btn:hover {
@@ -5234,10 +5248,10 @@ button.primary:active {
 .drawer-action,
 button.primary {
   transition:
-    border-radius 0.2s var(--m3-ease-effects),
-    transform 0.35s var(--m3-ease-fast-spatial),
-    background 0.2s var(--m3-ease-effects),
-    color 0.2s var(--m3-ease-effects);
+    border-radius var(--motion-effects-default),
+    transform var(--motion-spatial-fast),
+    background var(--motion-effects-default),
+    color var(--motion-effects-default);
 }
 
 .ribbon-btn.active,
@@ -5323,11 +5337,11 @@ button.primary {
   height: 16px;
   background: var(--faint);
   transition:
-    transform 0.35s var(--m3-ease-fast-spatial),
-    width 0.35s var(--m3-ease-fast-spatial),
-    height 0.35s var(--m3-ease-fast-spatial),
-    top 0.35s var(--m3-ease-fast-spatial),
-    left 0.35s var(--m3-ease-fast-spatial);
+    transform var(--motion-spatial-fast),
+    width var(--motion-spatial-fast),
+    height var(--motion-spatial-fast),
+    top var(--motion-spatial-fast),
+    left var(--motion-spatial-fast);
 }
 
 .switch.on .knob,
@@ -5350,7 +5364,7 @@ button.primary {
   gap: 2px;
   background: var(--panel-2);
   transform-origin: top right;
-  animation: m3-menu-in 0.35s var(--m3-ease-fast-spatial) both;
+  animation: m3-menu-in var(--motion-spatial-fast) both;
 }
 
 .mobile-view-menu {
@@ -5382,8 +5396,8 @@ button.primary {
   color: var(--text);
   font-size: 15px;
   transition:
-    background 0.2s var(--m3-ease-effects),
-    border-radius 0.2s var(--m3-ease-effects);
+    background var(--motion-effects-default),
+    border-radius var(--motion-effects-default);
 }
 
 .mobile-view-menu button:hover,
@@ -5416,7 +5430,7 @@ button.primary {
 }
 
 .mobile-view-selector > .notium-icon:last-child {
-  transition: transform 0.35s var(--m3-ease-fast-spatial);
+  transition: transform var(--motion-spatial-fast);
 }
 
 .mobile-view-selector[aria-expanded="true"] > .notium-icon:last-child {
@@ -5448,17 +5462,1033 @@ button.primary {
   font-size: 16px;
 }
 
+/* ---------- Tasks: due dates, reminders and the Tasks view ----------
+   Motion uses the shared tokens (--motion-*) when present, with the current curves as fallback. */
+
+.desktop-tab-btn {
+  min-width: 0;
+}
+.desktop-tab-btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ⋮ at the right edge of every task line in the editor, on its first row; the line keeps
+   room for it so text and chips never run under it. */
+.cm-line.cm-task-line {
+  position: relative;
+  padding-right: 44px;
+}
+.cm-task-menu {
+  position: absolute;
+  right: 0;
+  top: calc(0.5lh - 20px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.75;
+  cursor: pointer;
+  transition:
+    opacity var(--motion-effects-fast, 0.15s var(--m3-ease-effects)),
+    background var(--motion-effects-fast, 0.15s var(--m3-ease-effects)),
+    transform var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial));
+}
+.cm-line:hover .cm-task-menu,
+.cm-task-menu:focus-visible {
+  opacity: 1;
+}
+.cm-task-menu:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.cm-task-menu:active {
+  transform: scale(0.88);
+}
+:root.is-compact .cm-task-menu {
+  opacity: 0.85;
+}
+
+/* 📅 / ⏰ tokens rendered as chips. */
+.cm-task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 2px;
+  padding: 0 8px 0 6px;
+  height: 22px;
+  vertical-align: middle;
+  border-radius: 11px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 0.8em;
+  font-weight: 500;
+  line-height: 22px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cm-task-chip.overdue {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  color: var(--danger);
+}
+.cm-strike .cm-task-chip,
+.cm-task-chip:has(+ .cm-strike) {
+  opacity: 0.6;
+}
+
+/* Flash on the line a task link jumped to. */
+.cm-line.cm-line-flash {
+  animation: cm-line-flash 1.4s var(--m3-ease-effects);
+}
+@keyframes cm-line-flash {
+  0%,
+  35% {
+    background: var(--accent-dim);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* Task options sheet: dialog on desktop, bottom sheet on phones. */
+.task-sheet {
+  width: 420px;
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  animation: task-sheet-in var(--motion-spatial-fast, 0.3s var(--m3-ease-fast-spatial)) both;
+}
+@keyframes task-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+.task-sheet-overlay {
+  animation: task-sheet-fade var(--motion-effects-fast, 0.15s var(--m3-ease-effects)) both;
+}
+@keyframes task-sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+.task-sheet-handle {
+  display: none;
+}
+.task-sheet .modal-header {
+  align-items: flex-start;
+}
+.task-sheet-heading {
+  min-width: 0;
+}
+.task-sheet-heading h2 {
+  margin: 0;
+}
+.task-sheet-subtitle {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-sheet-body {
+  overflow-y: auto;
+  padding: 8px 24px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.task-sheet-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.task-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-fast, 0.15s var(--m3-ease-effects)),
+    border-radius var(--motion-effects-default, 0.2s var(--m3-ease-effects)),
+    transform var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial));
+}
+.task-chip:hover {
+  background: var(--panel);
+}
+.task-chip:active {
+  transform: scale(0.95);
+}
+.task-chip.active {
+  border-color: transparent;
+  border-radius: 16px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+}
+.task-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.task-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.task-fields input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  color-scheme: inherit;
+}
+.task-fields input:disabled {
+  opacity: 0.45;
+}
+.task-sheet-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.task-sheet-hint.warn {
+  color: var(--warning);
+}
+.task-sheet-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px 20px;
+}
+.task-sheet-footer .spacer {
+  flex: 1;
+}
+.task-text-btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.task-text-btn:hover {
+  background: var(--accent-dim);
+}
+.task-text-btn.danger {
+  color: var(--danger);
+}
+:root.is-compact .task-sheet-overlay {
+  align-items: flex-end;
+  padding: 0;
+}
+:root.is-compact .task-sheet {
+  width: 100%;
+  border-radius: 28px 28px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  animation-name: task-sheet-up;
+}
+@keyframes task-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+:root.is-compact .task-sheet-handle {
+  display: block;
+  width: 32px;
+  height: 4px;
+  margin: 12px auto 0;
+  border-radius: 2px;
+  background: var(--faint);
+  opacity: 0.6;
+}
+:root.is-compact .task-sheet .modal-header {
+  padding-top: 12px;
+}
+:root.is-compact .task-sheet-footer {
+  flex-wrap: wrap;
+}
+
+/* Tasks view in the sidebar. */
+.tasks-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tasks-head {
+  padding: 10px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tasks-search {
+  width: 100%;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.tasks-seg {
+  align-self: stretch;
+}
+.tasks-seg button {
+  flex: 1;
+}
+.tasks-summary {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.tasks-overdue-count {
+  color: var(--danger);
+}
+.tasks-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+}
+.task-group + .task-group {
+  margin-top: 6px;
+}
+.task-group-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 16px;
+}
+.task-group-head.active .task-group-toggle {
+  color: var(--accent-text);
+}
+.task-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.task-group-toggle:hover {
+  background: var(--panel-2);
+}
+.task-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+}
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding-left: calc(min(var(--indent, 0), 8) * 6px);
+  border-radius: 14px;
+  animation: task-row-in var(--motion-effects-default, 0.2s var(--m3-ease-effects)) both;
+}
+@keyframes task-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.task-row:hover {
+  background: var(--panel-2);
+}
+.task-row .cm-task-checkbox {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 8px 4px 0 6px;
+}
+.task-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.task-row-text {
+  overflow-wrap: anywhere;
+  transition: color var(--motion-effects-default, 0.2s var(--m3-ease-effects));
+}
+.task-row.checked .task-row-text {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.task-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.task-row-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 9px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 11px;
+}
+.task-row-chip.overdue {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  color: var(--danger);
+}
+.task-row-menu {
+  flex-shrink: 0;
+  margin-top: 3px;
+  opacity: 0.6;
+}
+.task-row:hover .task-row-menu {
+  opacity: 1;
+}
+:root.is-compact .task-row-menu {
+  opacity: 0.8;
+}
+.tasks-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 32px 16px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+.tasks-empty p {
+  margin: 4px 0 0;
+}
+.tasks-empty-hint {
+  font-size: 12px;
+  color: var(--faint);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .mobile-view-menu,
-  .menu-popover {
+  .task-sheet,
+  .task-sheet-overlay,
+  .task-row,
+  .cm-line.cm-line-flash {
     animation: none;
   }
+}
 
-  .floating-btn,
-  .ribbon-btn,
-  .drawer-action,
-  button.primary,
-  .switch .knob {
+/* Four views share the desktop tab strip: the active one shows its label, the rest only their
+   icon (the label stays in the tooltip). */
+.desktop-tab-btn:not(.active) {
+  flex: 0 0 auto;
+  padding: 0 10px;
+}
+.desktop-tab-btn:not(.active) > span {
+  display: none;
+}
+
+/* ---------- Material 3 date and time pickers (task sheet) ---------- */
+
+/* Outlined text field that opens a picker. */
+.m3-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: border-color var(--motion-effects-fast, 0.15s var(--m3-ease-effects));
+}
+.m3-field:hover:not(.disabled) {
+  border-color: var(--text);
+}
+.m3-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.m3-field.disabled {
+  opacity: 0.38;
+}
+.m3-field-btn {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 16px;
+  border-radius: inherit;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.m3-field-btn:disabled {
+  cursor: default;
+}
+.m3-field-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.m3-field.clearable .m3-field-btn {
+  padding-right: 0;
+}
+.m3-field-btn .m3-field-icon {
+  margin-right: 0;
+  pointer-events: none;
+}
+.m3-field-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m3-field:focus-within .m3-field-label {
+  color: var(--accent-text);
+}
+.m3-field-value {
+  max-width: 100%;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m3-field:not(.filled) .m3-field-value {
+  color: var(--faint);
+}
+.m3-field-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--muted);
+}
+button.m3-field-icon {
+  cursor: pointer;
+}
+button.m3-field-icon:hover {
+  background: var(--panel);
+}
+
+.m3-picker-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.32);
+  animation: task-sheet-fade var(--motion-effects-fast, 0.15s var(--m3-ease-effects)) both;
+}
+.m3-picker {
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  border-radius: 28px;
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  animation: task-sheet-in var(--motion-spatial-fast, 0.3s var(--m3-ease-fast-spatial)) both;
+}
+.m3-picker-supporting {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.m3-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+.m3-picker-actions .spacer {
+  flex: 1;
+}
+.m3-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-fast, 0.15s var(--m3-ease-effects)),
+    transform var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial));
+}
+.m3-icon-btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.m3-icon-btn:active {
+  transform: scale(0.9);
+}
+
+/* Date picker */
+.m3-date-picker {
+  width: 360px;
+  overflow-x: hidden;
+}
+.m3-picker-header {
+  padding: 16px 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.m3-picker-headline {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 400;
+}
+.m3-picker-divider {
+  height: 1px;
+  background: var(--border);
+}
+.m3-date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 4px 16px;
+}
+.m3-date-month {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.m3-date-month:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.m3-date-arrows {
+  display: flex;
+}
+.m3-date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 0 12px;
+}
+.m3-weekday {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--text);
+  text-transform: uppercase;
+}
+.m3-date-days {
+  min-height: 288px;
+  align-content: start;
+}
+.m3-date-days.next {
+  animation: m3-month-next var(--motion-spatial-fast, 0.3s var(--m3-ease-fast-spatial)) both;
+}
+.m3-date-days.prev {
+  animation: m3-month-prev var(--motion-spatial-fast, 0.3s var(--m3-ease-fast-spatial)) both;
+}
+@keyframes m3-month-next {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes m3-month-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+.m3-day {
+  justify-self: center;
+  width: 40px;
+  height: 40px;
+  margin: 4px 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-fast, 0.15s var(--m3-ease-effects)),
+    transform var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial));
+}
+.m3-day:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.m3-day:active {
+  transform: scale(0.9);
+}
+.m3-day.today {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.m3-day.selected {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.m3-year-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 0;
+  max-height: 288px;
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+.m3-year {
+  justify-self: center;
+  width: 72px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+}
+.m3-year:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.m3-year.current {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.m3-year.selected {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Time picker */
+.m3-time-picker {
+  width: 328px;
+  padding: 24px 24px 0;
+}
+.m3-time-picker .m3-picker-actions {
+  padding: 16px 0 20px;
+}
+.m3-time-display {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  margin: 20px 0 36px;
+}
+.m3-time-box {
+  width: 96px;
+  height: 80px;
+  border: none;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 57px;
+  line-height: 80px;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background var(--motion-effects-default, 0.2s var(--m3-ease-effects)),
+    color var(--motion-effects-default, 0.2s var(--m3-ease-effects));
+}
+.m3-time-box.selected,
+input.m3-time-box:focus {
+  background: var(--accent-container);
+  color: var(--on-accent-container);
+  outline: none;
+}
+input.m3-time-box:focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.m3-time-sep {
+  width: 24px;
+  font-size: 57px;
+  line-height: 80px;
+  text-align: center;
+}
+.m3-time-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.m3-dial {
+  position: relative;
+  width: 256px;
+  height: 256px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--panel);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.m3-dial svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.m3-dial line,
+.m3-dial circle {
+  transition:
+    cx var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial)),
+    cy var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial)),
+    x2 var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial)),
+    y2 var(--motion-spatial-fast, 0.28s var(--m3-ease-fast-spatial));
+}
+.m3-dial-track {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.m3-dial-center,
+.m3-dial-handle {
+  fill: var(--accent);
+}
+.m3-dial-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: task-sheet-fade var(--motion-effects-default, 0.2s var(--m3-ease-effects)) both;
+}
+.m3-dial-num {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--text);
+}
+.m3-dial-num.inner {
+  font-size: 14px;
+  color: var(--muted);
+}
+.m3-dial-num.on {
+  color: var(--on-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m3-picker,
+  .m3-picker-scrim,
+  .m3-date-days,
+  .m3-dial-labels {
+    animation: none;
+  }
+  .m3-dial line,
+  .m3-dial circle {
     transition: none;
   }
+}
+
+/* ---------- Dragging tasks (press and hold ⋮) ---------- */
+.cm-task-menu,
+.task-row-menu {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.cm-task-menu.dragging,
+.task-row-menu.dragging {
+  opacity: 1;
+  background: var(--accent-container);
+  color: var(--on-accent-container);
+  transform: scale(1.1);
+}
+:root.task-dragging,
+:root.task-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.task-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 200;
+  max-width: min(320px, 70vw);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--accent-container);
+  color: var(--on-accent-container);
+  font-size: 14px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: task-sheet-in var(--motion-spatial-fast, 0.3s var(--m3-ease-fast-spatial)) both;
+}
+.task-drop-marker {
+  position: fixed;
+  z-index: 199;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  transition: top var(--motion-effects-fast, 0.12s var(--m3-ease-effects));
+}
+.task-drop-marker::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.task-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.task-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Phones: keep the Tasks view's ⋮ out of Android's edge back-gesture zone, and as big as the
+   editor's, so a press and hold reaches it. */
+:root.is-compact .task-row-menu {
+  width: 40px;
+  height: 40px;
+  margin-right: 24px;
+}
+
+/* Tasks view: each task is its own tonal block, with air between them; on phones the ⋮ sits
+   closer to the edge again (its centre stays clear of Android's back-gesture zone). */
+.task-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+.task-row {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  border-radius: 16px;
+}
+.task-row:hover {
+  background: var(--panel-2);
+}
+.task-group + .task-group {
+  margin-top: 14px;
+}
+:root.is-compact .task-rows {
+  padding-right: 10px;
+}
+/* Mirrors the left side: the dots end as far from the block's (and screen's) right edge as the
+   checkbox starts from the left. */
+:root.is-compact .task-row-menu {
+  margin-right: -12.5px;
+}
+
+/* Editor: a bit of air above and below each task line (padding, not margin, so CodeMirror's
+   line measurements stay right); the ⋮ follows the extra top padding. */
+.cm-line.cm-task-line {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.cm-line.cm-task-line .cm-task-menu {
+  top: calc(3px + 0.5lh - 20px);
+}
+/* Phones: the editor's ⋮ sits a little further right, into the content's side padding. */
+:root.is-compact .cm-line.cm-task-line .cm-task-menu {
+  right: -20.5px;
+}
+
+/* The ⋮ highlight (hover, press, drag) is painted (selectors outrank the app-wide button:active fill) as a 28px circle, 30% smaller than the 40px
+   button, which keeps its full touch area. */
+.cm-line .cm-task-menu:active,
+.task-row-menu.desktop-tool-btn:active {
+  background: radial-gradient(circle, var(--panel-2) 14px, transparent 14.5px);
+}
+/* Hover only where there is a real pointer, so no grey circle sticks after a touch. */
+@media (hover: hover) {
+  .cm-line .cm-task-menu:hover,
+  .task-row-menu.desktop-tool-btn:hover {
+    background: radial-gradient(circle, var(--panel-2) 14px, transparent 14.5px);
+  }
+}
+@media (hover: none) {
+  .cm-line .cm-task-menu:hover:not(:active):not(.dragging),
+  .task-row-menu.desktop-tool-btn:hover:not(:active):not(.dragging) {
+    background: transparent;
+  }
+}
+.cm-line .cm-task-menu.dragging,
+.cm-line .cm-task-menu.dragging:active,
+.task-row-menu.desktop-tool-btn.dragging,
+.task-row-menu.desktop-tool-btn.dragging:active,
+.task-row-menu.desktop-tool-btn.dragging:hover {
+  background: radial-gradient(circle, var(--accent-container) 14px, transparent 14.5px);
 }

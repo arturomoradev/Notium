@@ -94,6 +94,10 @@ pub struct NoteMeta {
     pub updated_at: Option<String>,
     /// Embedded tags (from frontmatter / envelope). Inline tags are merged at extraction time.
     pub tags: Vec<String>,
+    /// `notium_kind` from frontmatter (e.g. `checklist`): how the note was created,
+    /// kept in the file so every device shows the same icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 /// The canonical output of a headless extraction.

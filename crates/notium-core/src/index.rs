@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS notes (
   quarantined INTEGER NOT NULL DEFAULT 0,
   dirty       INTEGER NOT NULL DEFAULT 1,
   fts_rowid   INTEGER,
-  mtime_ns    INTEGER
+  mtime_ns    INTEGER,
+  kind        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_notes_path ON notes(path);
 -- Uniqueness applies only to live notes so a tombstoned note keeps its real
@@ -146,6 +147,8 @@ pub struct NoteRecord {
     pub content_hash: String,
     pub tombstoned: bool,
     pub quarantined: bool,
+    /// `notium_kind` from the note's frontmatter (e.g. `checklist`).
+    pub kind: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -244,6 +247,20 @@ impl Index {
                     .execute_batch(&format!("ALTER TABLE {table} ADD COLUMN mtime_ns INTEGER"))?;
             }
         }
+        // Idempotent: the note kind (`notium_kind` in frontmatter) arrived after the
+        // mtime cache, so forget cached mtimes once and let the next reconcile read
+        // every note again to fill it in.
+        let has_kind: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name = 'kind'",
+            [],
+            |r| r.get(0),
+        )?;
+        if has_kind == 0 {
+            self.conn.execute_batch(
+                "ALTER TABLE notes ADD COLUMN kind TEXT;
+                 UPDATE notes SET mtime_ns = NULL;",
+            )?;
+        }
         Ok(())
     }
 
@@ -284,7 +301,8 @@ impl Index {
                quarantined INTEGER NOT NULL DEFAULT 0,
                dirty       INTEGER NOT NULL DEFAULT 1,
                fts_rowid   INTEGER,
-               mtime_ns    INTEGER
+               mtime_ns    INTEGER,
+               kind        TEXT
              );
              INSERT INTO notes_migrated
                (note_id, path, format, title, created_at, updated_at, content_hash,
@@ -661,20 +679,24 @@ impl Index {
             }
         };
 
-        let (created, updated) = match &doc {
-            Some(d) => (d.meta.created_at.clone(), d.meta.updated_at.clone()),
-            None => (None, None),
+        let (created, updated, kind) = match &doc {
+            Some(d) => (
+                d.meta.created_at.clone(),
+                d.meta.updated_at.clone(),
+                d.meta.kind.clone(),
+            ),
+            None => (None, None, None),
         };
 
         self.conn.execute(
-            "INSERT INTO notes (note_id, path, format, title, created_at, updated_at, content_hash, file_size, tombstoned, quarantined, dirty, mtime_ns)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,0,?9,0,?10)
+            "INSERT INTO notes (note_id, path, format, title, created_at, updated_at, content_hash, file_size, tombstoned, quarantined, dirty, mtime_ns, kind)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,0,?9,0,?10,?11)
              ON CONFLICT(note_id) DO UPDATE SET
                path=excluded.path, format=excluded.format, title=excluded.title,
                created_at=excluded.created_at, updated_at=excluded.updated_at,
                content_hash=excluded.content_hash, file_size=excluded.file_size,
                tombstoned=0, quarantined=excluded.quarantined, dirty=0,
-               mtime_ns=excluded.mtime_ns",
+               mtime_ns=excluded.mtime_ns, kind=excluded.kind",
             params![
                 id,
                 entry.rel_path,
@@ -687,6 +709,7 @@ impl Index {
                 doc.is_none() as i64,
                 // A quarantined note is re-read every time, as before.
                 mtime_ns.filter(|_| doc.is_some()),
+                kind,
             ],
         )?;
 
@@ -1241,7 +1264,7 @@ impl Index {
 
     pub fn list_notes(&self) -> rusqlite::Result<Vec<NoteRecord>> {
         let mut stmt = self.conn.prepare(
-            "SELECT note_id, path, format, title, created_at, updated_at, content_hash, tombstoned, quarantined
+            "SELECT note_id, path, format, title, created_at, updated_at, content_hash, tombstoned, quarantined, kind
              FROM notes ORDER BY path",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -1255,6 +1278,7 @@ impl Index {
                 content_hash: r.get(6)?,
                 tombstoned: r.get::<_, i64>(7)? != 0,
                 quarantined: r.get::<_, i64>(8)? != 0,
+                kind: r.get(9)?,
             })
         })?;
         let mut out = Vec::new();
@@ -1267,7 +1291,7 @@ impl Index {
     pub fn get_note(&self, note_id: &str) -> rusqlite::Result<Option<NoteRecord>> {
         self.conn
             .query_row(
-                "SELECT note_id, path, format, title, created_at, updated_at, content_hash, tombstoned, quarantined
+                "SELECT note_id, path, format, title, created_at, updated_at, content_hash, tombstoned, quarantined, kind
                  FROM notes WHERE note_id = ?1",
                 params![note_id],
                 |r| {
@@ -1281,6 +1305,7 @@ impl Index {
                         content_hash: r.get(6)?,
                         tombstoned: r.get::<_, i64>(7)? != 0,
                         quarantined: r.get::<_, i64>(8)? != 0,
+                kind: r.get(9)?,
                     })
                 },
             )

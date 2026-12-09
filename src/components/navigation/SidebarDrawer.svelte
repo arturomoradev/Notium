@@ -1,10 +1,13 @@
 <script lang="ts">
   import { call } from "../../lib/ipc/commands";
   import { marquee } from "../../lib/marquee";
+  import { exitFade } from "../../lib/motion";
   import { t } from "../../lib/i18n";
-  import { editorStore } from "../../lib/stores/editor.svelte";
+  import { CHECKLIST_KIND, editorStore } from "../../lib/stores/editor.svelte";
   import Icon from "../editors/Icon.svelte";
   import ResizeHandle from "../ResizeHandle.svelte";
+  import TasksView from "../tasks/TasksView.svelte";
+  import { vaultTasks } from "../../lib/tasks/vaultTasks.svelte";
   import {
     buildTree,
     collectFolderPaths,
@@ -44,6 +47,7 @@
     onSetTouchDragging: (active: boolean) => void;
     onShowTreeContext: (ctx: TreeContextTarget) => void;
     onOpenNote: (id: string) => Promise<void>;
+    onOpenTask: (noteId: string, line: number, raw: string) => void;
     onCreateNote: () => Promise<void>;
     onCreateFolder: () => Promise<void>;
     onSaveBeforeAction: () => Promise<void>;
@@ -75,6 +79,7 @@
     onSetTouchDragging,
     onShowTreeContext,
     onOpenNote,
+    onOpenTask,
     onCreateNote,
     onCreateFolder,
     onSaveBeforeAction,
@@ -93,12 +98,21 @@
   let collapsedFolders = $state<string[]>([]);
   let mobileViewMenuOpen = $state(false);
 
+  const openTaskCount = $derived(
+    Object.values(vaultTasks.byNote).reduce(
+      (sum, n) => sum + n.tasks.filter((tk) => !tk.checked).length,
+      0,
+    ),
+  );
+
   const mobileViewMeta = $derived(
     drawerView === "files"
       ? { icon: "folder", label: t("drawer.files") }
       : drawerView === "search"
         ? { icon: "search", label: t("drawer.search") }
-        : { icon: "hash", label: t("drawer.tags") },
+        : drawerView === "tasks"
+          ? { icon: "checklist", label: t("tasks.title") }
+          : { icon: "hash", label: t("drawer.tags") },
   );
 
   let draggingNote = $state<NoteSummaryDto | null>(null);
@@ -483,6 +497,18 @@
             {#if allTags.length > 0}({allTags.length}){/if}</span
           >
         </button>
+        <button
+          class="desktop-tab-btn"
+          class:active={drawerView === "tasks"}
+          title={t("tasks.title")}
+          onclick={() => onSetDrawerView("tasks")}
+        >
+          <Icon name="checklist" size={15} />
+          <span
+            >{t("tasks.title")}
+            {#if openTaskCount > 0}({openTaskCount}){/if}</span
+          >
+        </button>
       </div>
     </div>
 
@@ -618,7 +644,9 @@
           >
             <span class="tree-icon"
               ><Icon
-                name={editorStore.checklistNotes.has(note.note_id) ? "checklist" : "file"}
+                name={note.kind === CHECKLIST_KIND || editorStore.checklistNotes.has(note.note_id)
+                  ? "checklist"
+                  : "file"}
                 size={15}
               /></span
             >
@@ -653,6 +681,8 @@
         {/if}
       </div>
     </div>
+  {:else if drawerView === "tasks"}
+    <TasksView {activeId} {onOpenTask} {onError} />
   {:else}
     <div class="drawer-search">
       <input placeholder={t("drawer.filterTags")} bind:value={tagFilter} />
@@ -767,7 +797,7 @@
           <Icon name="chevrons" size={16} />
         </button>
         {#if mobileViewMenuOpen}
-          <div class="mobile-view-menu">
+          <div class="mobile-view-menu" out:exitFade>
             <button class:active={drawerView === "files"} onclick={() => selectMobileView("files")}>
               <Icon name="folder" size={17} />
               {t("drawer.files")}
@@ -782,6 +812,10 @@
             <button class:active={drawerView === "tags"} onclick={() => selectMobileView("tags")}>
               <Icon name="hash" size={17} />
               {t("drawer.tags")}
+            </button>
+            <button class:active={drawerView === "tasks"} onclick={() => selectMobileView("tasks")}>
+              <Icon name="checklist" size={17} />
+              {t("tasks.title")}
             </button>
           </div>
         {/if}

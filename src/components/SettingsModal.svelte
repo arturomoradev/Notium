@@ -2,6 +2,7 @@
   import { untrack, onMount } from "svelte";
   import { pushBackHandler } from "../lib/backStack";
   import { fade } from "svelte/transition";
+  import { cubicBezier, motion } from "../lib/motion";
   import { call } from "../lib/ipc/commands";
   import { listen } from "@tauri-apps/api/event";
   import Icon from "./editors/Icon.svelte";
@@ -99,8 +100,9 @@
     },
   ];
 
-  const reduceMotion =
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // App motion tokens (reduced motion already shortens them).
+  const overlayFade = motion("effects-default");
+  const fadeIn = { duration: overlayFade.duration, easing: cubicBezier(overlayFade.easing) };
   let root: HTMLDivElement;
   let activeTab = $state<SettingsTab>(
     untrack(() => (initialTab === "general" ? "home" : initialTab)),
@@ -353,7 +355,7 @@
     const velocity = dragY / Math.max(1, e.timeStamp - dragStartT);
     if (dragY > root.offsetHeight * 0.3 || (dragY > 40 && velocity > 0.5)) {
       dragY = root.offsetHeight;
-      setTimeout(onClose, reduceMotion ? 0 : 180);
+      setTimeout(onClose, motion("spatial-fast").duration);
     } else {
       dragY = 0;
     }
@@ -370,7 +372,7 @@
 
 <svelte:window onmousedown={onDocMousedown} />
 
-<div class="modal-overlay settings-overlay" transition:fade={{ duration: reduceMotion ? 0 : 160 }}>
+<div class="modal-overlay settings-overlay" transition:fade={fadeIn}>
   <div
     class="modal settings-modal"
     class:settings-sheet={true}
@@ -380,7 +382,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={activeTitle}
-    transition:fade={{ duration: reduceMotion ? 0 : 200 }}
+    transition:fade={fadeIn}
   >
     <div
       class="settings-drag-zone"

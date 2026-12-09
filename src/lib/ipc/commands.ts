@@ -68,6 +68,10 @@ export interface Commands {
   };
   note_read: { args: { noteId: string }; result: NoteContentDto };
   note_save: { args: { noteId: string; content: string; baseRev: number }; result: SaveResultDto };
+  note_set_kind: {
+    args: { noteId: string; kind: string; baseRev: number };
+    result: SaveResultDto;
+  };
   note_rename: { args: { noteId: string; newTitle: string }; result: NoteSummaryDto };
   note_move: { args: { noteId: string; folder: string }; result: NoteSummaryDto };
   note_delete: { args: { noteId: string }; result: void };

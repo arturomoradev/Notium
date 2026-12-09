@@ -2,7 +2,7 @@ import type { LinkReferenceDto, NoteSummaryDto, SyncStatusDto } from "../ipc/typ
 import { lang, t } from "../i18n";
 import { localizeMessage } from "../i18n/errors";
 
-export type DrawerView = "files" | "search" | "tags";
+export type DrawerView = "files" | "search" | "tags" | "tasks";
 export type PanelTab = "backlinks" | "conflicts";
 export type SyncIconName = "cloud" | "sync" | "alert" | "cloud-off";
 

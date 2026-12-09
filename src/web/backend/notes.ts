@@ -8,7 +8,16 @@ import type {
   TitleSuggestionDto,
   TrashItemDto,
 } from "../../lib/ipc/types.ts";
-import { sanitizeFolderPath, sanitizeTitle, titleFromPath } from "../core.ts";
+import {
+  injectNotiumId,
+  sanitizeFolderPath,
+  sanitizeTitle,
+  titleFromPath,
+  upsertField,
+} from "../core.ts";
+
+/** Frontmatter key for how a note was created (`frontmatter::KIND_KEY`). */
+const KIND_KEY = "notium_kind";
 import { t } from "../../lib/i18n/index.ts";
 import {
   folderOp,
@@ -17,6 +26,7 @@ import {
   nowSecs,
   splitDoc,
   stitchDoc,
+  infoOf,
   tagsOf,
   titleOf,
   trashed,
@@ -58,6 +68,7 @@ export function summary(n: WebNote): NoteSummaryDto {
     path: pathOf(n),
     updated_at: String(n.updated),
     tags: tagsOf(n),
+    kind: infoOf(n).kind ?? null,
   };
 }
 
@@ -106,6 +117,20 @@ export async function saveNote(
   // Saves without edits (e.g. on blur) must not create ops.
   if (content === splitDoc(n.doc)[1]) return { rev: n.rev, note: summary(n) };
   const saved = await commit(n.id, "update", stitchDoc(n.doc, content, n.id), baseRev);
+  return { rev: saved.rev, note: summary(saved) };
+}
+
+/** Like the native `set_kind_impl`: `notium_kind` in the frontmatter, synced as an edit. */
+export async function setNoteKind(
+  noteId: string,
+  kind: string,
+  baseRev: number,
+): Promise<SaveResultDto> {
+  const n = find(noteId);
+  if (!/^[A-Za-z0-9_-]+$/.test(kind)) throw new Error(`Invalid note kind: ${kind}`);
+  if (infoOf(n).kind === kind) return { rev: n.rev, note: summary(n) };
+  const doc = upsertField(injectNotiumId(n.doc, n.id), KIND_KEY, kind);
+  const saved = await commit(n.id, "update", doc, baseRev);
   return { rev: saved.rev, note: summary(saved) };
 }
 

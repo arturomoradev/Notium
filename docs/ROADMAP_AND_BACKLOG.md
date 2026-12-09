@@ -45,19 +45,19 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
    - Comandos IPC completos: `get_sync_status`, `sync_now`, `configure_sync_server`, `pause_sync`, `resume_sync`.
    - Pestaña de configuración de sincronización en `SettingsModal.svelte` con formulario completo (servidor, token, device ID, switches, log de estado y botones de acción manual).
    - Indicador visual reactivo en tiempo real con icono de nube (Synced, Syncing…, Offline, Error, Pausado) en cabecera desktop/móvil, barra de acciones desktop y footers.
-   - **Consolidación 100 % Cloudflare Workers + D1 (`notium-db`) sin R2 ni Durable Objects:**
-     - Almacenamiento unificado en D1 tanto para operaciones de notas (`journal`) como para adjuntos binarios (`blobs`, con límite de `MAX_D1_BLOB_BYTES = 900_000` bytes).
+   - **Cloudflare Workers + D1 (`notium-db`) + R2 (`notium-attachments`), sin Durable Objects:**
+     - D1 guarda las operaciones de notas (`journal`) y el índice de adjuntos (`blobs`); los bytes de los adjuntos (≤ 15 MB) y las notas de más de 1 MB van en R2 desde el 2026-11-27. Entre el 2026-11-20 y el 2026-11-27 los adjuntos vivieron en D1 (`blobs.data`, ≤ 900 KB).
      - Seguimiento local de adjuntos subidos en `.app/sync.db` (`synced_blobs`) para evitar la resubida redundante cada 20 s, y descarga automática multi-dispositivo verificando integridad criptográfica `BLAKE3` y prevención de path traversal.
      - Aislamiento multi-vault mediante columna `vault_id` (por defecto `"default"`) en D1 y campo configurable en Ajustes de Cloud Sync.
 4. **Notium Web (IMPLEMENTADO — pendiente de desplegar; ver [`docs/WEB.md`](WEB.md)):**
    - La misma UI en el navegador, servida por el Worker `notium-sync` (`dist-web/`), con login por token, caché opcional en IndexedDB y sincronización contra D1 como un dispositivo más. Build separada (`web/`, `npm run build:web`): la app nativa no incluye nada de `src/web`.
    - `notium-core` compilado a WebAssembly (`crates/notium-wasm`, feature `native` por defecto en el core): títulos, etiquetas, enlaces, BLAKE3, frontmatter y rutas usan el mismo código Rust.
-   - Funciones web: editar, crear, borrar, buscar, sugerencias `[[`, backlinks/outlinks/menciones, reparar enlaces, ver y subir adjuntos (≤ 900 KB), renombrar/mover notas y carpetas.
+   - Funciones web: editar, crear, borrar, buscar, sugerencias `[[`, backlinks/outlinks/menciones, reparar enlaces, ver y subir adjuntos (≤ 15 MB, en R2), renombrar/mover notas y carpetas.
    - **Sync de rutas (también nativo):** las ops llevan un `path` opcional al crear, renombrar o mover; gana el cambio más reciente por HLC. Antes, renombrar o mover en el PC no llegaba al móvil.
    - Worker: columna opcional `journal.path` y corrección de la paginación de `/sync/pull` (no salta ops que comparten `ts` al final de una página llena).
    - Desplegado (2026-11-20): la web es el Worker `notium-web` (detrás de Cloudflare Access) y reenvía `/sync/*` a `notium-sync` por *service binding*; `notium-sync` exige `AUTH_TOKEN`. Fuera de alcance por ahora: papelera/restaurar entre dispositivos, borrar carpetas desde la web, varios vaults, alias en la resolución de enlaces.
    - **Papelera compartida (IMPLEMENTADO):** borrar, restaurar y eliminar definitivamente se sincronizan entre PC, móvil y web; a los 30 días la nota desaparece de todas las papeleras y el cron del Worker borra su historial en D1.
-   - **R2 retirado (2026-11-20):** el bucket antiguo `notium-attachments` se descarta (contenido no importante) con una regla de ciclo de vida que expira todo en 1 día; queda borrar el bucket vacío (`npx wrangler r2 bucket delete notium-attachments`). Los adjuntos viven solo en D1 (≤ 900 KB).
+   - **R2 (retirado el 2026-11-20, reactivado el 2026-11-27):** el bucket `notium-attachments` se vació y se retiró el 2026-11-20, con los adjuntos solo en D1 (≤ 900 KB). El 2026-11-27 volvió a usarse para los adjuntos de hasta 15 MB y las notas de más de 1 MB (ver «Archivos grandes en R2» arriba). No borrar el bucket, y comprobar que ya no tiene la regla de ciclo de vida que expiraba todo en 1 día.
 
 ### Fase 2 — Inteligencia Artificial (Gemini RAG) y Almacenamiento Avanzado
 1. **Pipeline RAG con Gemini / Embeddings Locales:**
@@ -90,6 +90,11 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
      - Renombrar carpeta.
      - Eliminar carpeta (eligiendo entre **conservar el contenido** moviéndolo a la raíz/carpeta padre, o **eliminar todo el contenido** enviándolo a la papelera).
      - Mover carpeta a otro Vault disponible.
+7. **[~] Tareas con fecha, recordatorio y vista central (2026-12, en revisión):**
+   - Cada línea `- [ ]` lleva un menú ⋮ al final que abre "Fecha y recordatorio". Se guardan en la propia línea: `📅 AAAA-MM-DD [HH:mm]` (vencimiento, formato de Obsidian Tasks) y `⏰ AAAA-MM-DD HH:mm` (recordatorio, formato de obsidian-reminder); en el editor se ven como chips.
+   - Vista **Tareas** en la barra lateral (pestaña en escritorio, selector de vista en móvil, botón en la cinta): tareas del Vault agrupadas por nota, marcar/desmarcar, editar fecha y saltar a la línea. Se construye en el frontend (`src/lib/tasks/`) con `note_list` + `note_read` y relee solo las notas cambiadas.
+   - Notificaciones: Android las programa en el sistema (AlarmManager vía `tauri-plugin-notification`); escritorio y web usan temporizadores mientras la app está abierta y muestran al arrancar las perdidas en las últimas 12 h.
+   - Pendiente: probar en dispositivo (Android y Windows) y decidir si hace falta repetición (tareas recurrentes).
 
 ---
 
@@ -137,6 +142,13 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
     - Accesos rápidos de sincronización, adjuntos y papelera retirados del footer móvil de navegación; cada herramienta tiene ahora una página propia dentro de Ajustes.
     - `AttachmentsModal` y `TrashModal` admiten modo embebido reutilizando toda su lógica y acciones, con retorno a la portada y apertura de notas conservada.
     - Entrada/salida de Ajustes con deslizamiento vertical (`160px`, `320ms`, `cubicOut`) y fade del overlay, respetando `prefers-reduced-motion`.
+10. **[x] Sistema de motion único (M3 Expressive, 2026-12):**
+    - Seis tokens en `src/app.css` (`--motion-{spatial,effects}-{fast,default,slow}`) con las curvas bezier publicadas por M3 y un multiplicador global `--motion-speed` (0.8). Espacial para posición/escala/tamaño (puede rebotar); efectos para color, opacidad y forma (nunca rebota).
+    - Las animaciones JavaScript leen los mismos tokens con `src/lib/motion.ts` (`motion()`, `exitFade`).
+    - Movimiento reducido en un solo bloque: espaciales a 0 ms y fundidos de 100 ms.
+    - Menús, selectores de vista y el aviso de archivo abierto animan también al cerrarse.
+    - El botón de nueva nota (FAB) usa los mismos tokens, sin la curva extra de rebote y con giro y escala más contenidos.
+    - Pendiente: los paneles de escritorio siguen animando `margin`.
 11. **[x] Revisión de buenas prácticas frente a la documentación oficial (Tauri 2, Svelte 5, Vite):**
     - **Android reproducible:** `src-tauri/gen/android` (MainActivity, manifiesto, Gradle) ahora está versionado; solo se ignoran `gen/schemas` y los logs de Kotlin. El APK release lo firma Gradle (`signingConfigs.release` + `keystore.properties` sin versionar) en lugar de `apksigner` manual.
     - **Sincronización sin bloqueos:** `run_sync_cycle` ya no retiene el mutex del Vault durante las peticiones HTTP; los ciclos se serializan con un mutex propio y se revalida la raíz del Vault en cada paso local.
