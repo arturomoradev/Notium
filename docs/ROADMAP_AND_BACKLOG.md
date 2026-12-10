@@ -95,9 +95,9 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
    - Vista **Tareas** en la barra lateral (pestaña en escritorio, selector de vista en móvil, botón en la cinta): tareas del Vault agrupadas por nota, marcar/desmarcar, editar fecha y saltar a la línea. Se construye en el frontend (`src/lib/tasks/`) con `note_list` + `note_read` y relee solo las notas cambiadas.
    - Notificaciones: Android las programa en el sistema (AlarmManager vía `tauri-plugin-notification`); escritorio y web usan temporizadores mientras la app está abierta y muestran al arrancar las perdidas en las últimas 12 h.
    - Pendiente: probar en dispositivo (Android y Windows) y decidir si hace falta repetición (tareas recurrentes).
-8. **[~] Exportar notas individuales a Markdown, PDF y JPG (2026-12, estudio + prototipo `.md`):**
-   - Plan por fases en [`docs/NOTE_EXPORT_PLAN.md`](NOTE_EXPORT_PLAN.md): Markdown → vista de lectura estática → PDF (impresión del sistema) → JPG (`modern-screenshot`).
-   - Prototipo: menú contextual de la nota → «Exportar como Markdown (.md)», con imágenes incrustadas en base64 y sin las claves `notium_*` del frontmatter. Pendiente: probar en dispositivo.
+8. **[~] Exportar notas individuales a Markdown, PDF y JPG (2026-12, falta probar en dispositivo):**
+   - Menú ⋮ de la nota o menú contextual del árbol → «Exportar…»: vista previa a pantalla completa con la nota entera renderizada como en el modo lectura y botones MD, PDF y JPG (`src/lib/export/`, plan en [`docs/NOTE_EXPORT_PLAN.md`](NOTE_EXPORT_PLAN.md)).
+   - `.md` sin claves `notium_*` y con los adjuntos como `[Archivo adjunto: nombre]`; PDF con la impresión del sistema, en papel blanco con los colores de acento del tema activo (Android vía `PrintManager`); JPG con `modern-screenshot`, partido en varias imágenes si la nota es muy larga.
 
 ---
 

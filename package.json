@@ -1,6 +1,6 @@
 {
   "name": "notium",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Notium local-first Markdown note app",
   "type": "module",
   "scripts": {
@@ -45,6 +45,7 @@
     "decimal.js": "^10.6.0",
     "katex": "^0.19.1",
     "mermaid": "^12.3.0",
+    "modern-screenshot": "4.7.0",
     "svelte": "5.57.2"
   },
   "devDependencies": {

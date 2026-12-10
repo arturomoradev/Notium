@@ -15,7 +15,11 @@ class SettingsStore {
   resolvedTheme = $state<"dark" | "light">("dark");
 
   constructor() {
-    systemDark?.addEventListener("change", () => this.applyTheme());
+    // Only "system" follows the OS. Printing on Windows can report a scheme change, and
+    // re-applying a fixed theme then undid the export dialog's light theme.
+    systemDark?.addEventListener("change", () => {
+      if (this.settings.theme === "system") this.applyTheme();
+    });
   }
 
   applyTheme(): void {

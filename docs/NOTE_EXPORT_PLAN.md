@@ -1,6 +1,24 @@
 # Exportar notas individuales: PDF, Markdown y JPG (estudio de viabilidad)
 
-Estado: estudio + prototipo de `.md` (diciembre de 2026). Rama `claude/project-thread-0829v8`.
+Estado (10-12-2026): `.md`, vista de lectura, PDF y JPG implementados; falta probarlos en Android y Windows.
+
+## 0. Lo implementado
+
+- **Entrada:** menú ⋮ de la nota y menú contextual del árbol → «📤 Exportar…». Abre una vista previa a pantalla
+  completa (`src/lib/export/exportView.ts`) con los botones MD, PDF y JPG y un botón de tema claro/oscuro.
+- **Vista de lectura:** es el propio editor en modo lectura (un segundo CodeMirror de solo lectura), con el modo
+  "impresión" de CodeMirror fijado para que pinte la nota entera y no solo lo visible. Así tablas con fórmulas,
+  LaTeX, Mermaid, callouts, tareas e imágenes salen igual que en pantalla. Se ocultan los controles de edición y el
+  frontmatter. Espera a fuentes, imágenes y diagramas antes de exportar.
+- **.md:** los adjuntos (imágenes o archivos) se sustituyen por `[Archivo adjunto: foto.png]` (decisión de Arturo).
+- **PDF:** siempre en papel blanco. Desde el tema oscuro sale con texto oscuro y los colores del editor del tema oscuro (títulos, negritas, enlaces, etiquetas…) oscurecidos hasta un contraste 4,5:1 (`printColors.ts`). Web y Windows: `window.print()` (WebView2 lo soporta sin permisos) con CSS de impresión
+  que deja solo la nota; tablas, fórmulas, diagramas e imágenes no se parten entre páginas. Android:
+  `NotiumAndroid.printDocument` abre la pantalla de impresión del sistema (Guardar como PDF).
+- **JPG:** `modern-screenshot` (~14 KB gz, se carga solo al usarlo), escala 2 cuando cabe. Notas muy largas se
+  bajan a escala 1 y, si aun así pasan de 16 384 px, se guardan en varias imágenes cortando entre líneas.
+- Probado en Chromium (escritorio y móvil emulado): nota completa de 147 líneas, PDF claro con saltos de página
+  correctos y JPG de 1600×10052 px; corte en dos JPG con una nota de ~23 000 px.
+
 
 ## 1. Conclusión
 
@@ -46,8 +64,7 @@ Todo esto ya está unificado en `src/lib/export/saveFile.ts` (`saveExportedFile`
    | **B. Enlace relativo** (`attachments/x.png`) | Archivo pequeño | Las imágenes se rompen si no se copian aparte |
    | **C. `.zip`** con `nota.md` + `attachments/` | Lo más portable y limpio | Añade `fflate` (~9 KB gz) y el usuario tiene que descomprimir |
 
-   Propuesta: A por defecto; si la nota pesa mucho por imágenes (p. ej. > 5 MB), ofrecer C.
-   Los adjuntos que no son imagen (PDF, audio) pasan a enlace `[nombre](attachments/…)`; con C irían dentro del zip.
+   **Decidido (10-12-2026):** ninguna de las tres; los adjuntos se sustituyen por el texto `[Archivo adjunto: nombre]`.
 3. Wikilinks `[[Nota]]` y notas incrustadas `![[Nota]]` se dejan igual (Obsidian y la mayoría de apps de notas los
    entienden). Opción futura: convertirlos en texto plano o en enlaces `Nota.md`.
 

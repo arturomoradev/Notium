@@ -131,6 +131,15 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  private fun notifyPrintFinished() {
+    activeWebView?.post {
+      activeWebView?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('notium:android-print-finished'));",
+        null
+      )
+    }
+  }
+
   inner class AndroidFileBridge {
     @JavascriptInterface
     fun saveJsonDocument(filename: String, content: String) {
@@ -172,6 +181,59 @@ class MainActivity : TauriActivity() {
           putExtra(Intent.EXTRA_TITLE, filename)
         }
         createAnyDocumentLauncher.launch(intent)
+      }
+    }
+
+    /**
+     * Opens Android's print screen for the page ("Save as PDF"). The WebView does not
+     * implement window.print(); the web layer has already switched to its print CSS and
+     * waits for `notium:android-print-finished` to switch back.
+     */
+    @JavascriptInterface
+    fun printDocument(jobName: String) {
+      runOnUiThread {
+        val webView = activeWebView
+        if (webView == null) {
+          notifyPrintFinished()
+          return@runOnUiThread
+        }
+        val inner = webView.createPrintDocumentAdapter(jobName)
+        val adapter = object : android.print.PrintDocumentAdapter() {
+          override fun onStart() = inner.onStart()
+
+          override fun onLayout(
+            oldAttributes: android.print.PrintAttributes?,
+            newAttributes: android.print.PrintAttributes?,
+            cancellationSignal: android.os.CancellationSignal?,
+            callback: android.print.PrintDocumentAdapter.LayoutResultCallback?,
+            extras: Bundle?
+          ) = inner.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras)
+
+          override fun onWrite(
+            pages: Array<out android.print.PageRange>?,
+            destination: android.os.ParcelFileDescriptor?,
+            cancellationSignal: android.os.CancellationSignal?,
+            callback: android.print.PrintDocumentAdapter.WriteResultCallback?
+          ) = inner.onWrite(pages, destination, cancellationSignal, callback)
+
+          override fun onFinish() {
+            inner.onFinish()
+            notifyPrintFinished()
+          }
+        }
+        try {
+          val manager = getSystemService(android.content.Context.PRINT_SERVICE) as android.print.PrintManager
+          manager.print(
+            jobName,
+            adapter,
+            android.print.PrintAttributes.Builder()
+              .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
+              .build()
+          )
+        } catch (e: Exception) {
+          Log.e(tag, "Print failed", e)
+          notifyPrintFinished()
+        }
       }
     }
 

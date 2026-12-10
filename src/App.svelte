@@ -67,6 +67,7 @@
   import { layout } from "./lib/layout.svelte";
   import { lang, t } from "./lib/i18n";
   import { exitFade } from "./lib/motion";
+  import { openNoteExport } from "./lib/export/exportView";
 
   // Docked desktop layout vs. the compact phone-style UI (see lib/layout).
   const isDesktop = $derived(!layout.compact);
@@ -812,6 +813,17 @@
     treeActionModal = { kind: "create-folder", parentFolder };
   }
 
+  async function exportActiveNote(): Promise<void> {
+    if (!activeId) return;
+    error = "";
+    try {
+      await save();
+      await openNoteExport(activeId);
+    } catch (e) {
+      error = formatError(e);
+    }
+  }
+
   async function renameNote(): Promise<void> {
     const cur = notes.find((n) => n.note_id === activeId);
     if (!cur) return;
@@ -1246,6 +1258,11 @@
               >
               <button class="more-item" onclick={() => ((moreOpen = false), void moveNote())}
                 >{t("menu.moveToFolder")}</button
+              >
+              <button
+                class="more-item"
+                onclick={() => ((moreOpen = false), void exportActiveNote())}
+                >{t("menu.exportNote")}</button
               >
               <button class="more-item" onclick={() => ((moreOpen = false), void deleteNote())}
                 >{t("menu.deleteNote")}</button

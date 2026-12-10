@@ -4,22 +4,17 @@
 // What changes compared with the file on disk:
 // - Notium's own frontmatter keys (`notium_id`, `notium_kind`, ...) are dropped; any
 //   other key the user wrote stays byte-for-byte. An empty block is removed.
-// - Attachment embeds `![[attachments/x.png]]` become standard Markdown. Images are
-//   either inlined as `data:` URIs (one self-contained file) or linked by their
-//   vault-relative path; other attachments become a plain link.
+// - Attachment embeds `![[attachments/x.png]]` (images or files) become a plain-text
+//   marker `[Archivo adjunto: x.png]` (Arturo's choice, Dec 2026).
 // Wiki links `[[Note]]` and note embeds `![[Note]]` are left as they are: Obsidian
 // and most Markdown note apps read them, and there is no better portable form.
 // Code (fenced blocks and inline code) is never touched.
-
-export type ImageMode = "inline" | "link";
 
 export interface AttachmentEmbed {
   /** The exact `![[...]]` text. */
   source: string;
   /** Vault-relative path, e.g. `attachments/photo.png`. */
   path: string;
-  /** Text after `|`, when it is not a size. */
-  alt: string;
   image: boolean;
 }
 
@@ -90,17 +85,10 @@ function mapOutsideCode(text: string, fn: (chunk: string) => string): string {
 }
 
 function parseEmbed(source: string, inner: string): AttachmentEmbed | null {
-  const [rawPath, ...rest] = inner.split("|");
+  const rawPath = inner.split("|")[0];
   const path = rawPath.trim();
   if (!path || !ATTACHMENT_RE.test(path)) return null;
-  const label = rest.join("|").trim();
-  const name = path.split("/").pop() ?? path;
-  return {
-    source,
-    path,
-    alt: label && !/^\d+(x\d+)?$/.test(label) ? label : name.replace(/\.[^.]+$/, ""),
-    image: IMAGE_RE.test(path),
-  };
+  return { source, path, image: IMAGE_RE.test(path) };
 }
 
 /** Attachment embeds outside code, in order, without duplicates. */
@@ -116,69 +104,21 @@ export function findAttachmentEmbeds(text: string): AttachmentEmbed[] {
   return [...found.values()];
 }
 
-/** `attachments/my photo.png` → `<attachments/my photo.png>` so spaces survive. */
-function linkTarget(path: string): string {
-  return /[\s()<>]/.test(path) ? `<${path.replace(/[<>]/g, "")}>` : path;
-}
-
-function escapeAlt(alt: string): string {
-  return alt.replace(/[[\]\\]/g, "\\$&");
-}
-
-export function imageMimeOf(path: string): string {
-  const ext = path.split(".").pop()?.toLowerCase();
-  if (ext === "svg") return "image/svg+xml";
-  if (ext === "png" || ext === "gif" || ext === "webp") return `image/${ext}`;
-  return "image/jpeg";
-}
-
-export function bytesToBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
-  return btoa(bin);
-}
-
-export interface PortableResult {
-  markdown: string;
-  /** Embeds whose image could not be read (left as a link to their path). */
-  missing: string[];
-}
-
 /**
- * Builds the exported Markdown. `readImage` is only called in `inline` mode, once
- * per distinct image; a failed read falls back to a link and is reported.
+ * Builds the exported Markdown. Each attachment embed (image or file) becomes a
+ * plain-text marker such as `[Archivo adjunto: foto.png]`: the exported file stays
+ * small and self-contained, and the reader still sees that something was there.
+ * `label` is the translated "Attachment" word.
  */
-export async function toPortableMarkdown(
-  text: string,
-  mode: ImageMode,
-  readImage: (path: string) => Promise<Uint8Array>,
-): Promise<PortableResult> {
-  const missing: string[] = [];
+export function toPortableMarkdown(text: string, label: string): string {
   const replacement = new Map<string, string>();
   for (const embed of findAttachmentEmbeds(text)) {
-    const alt = escapeAlt(embed.alt);
-    if (!embed.image) {
-      replacement.set(embed.source, `[${alt}](${linkTarget(embed.path)})`);
-      continue;
-    }
-    let url = linkTarget(embed.path);
-    if (mode === "inline") {
-      try {
-        const bytes = await readImage(embed.path);
-        url = `data:${imageMimeOf(embed.path)};base64,${bytesToBase64(bytes)}`;
-      } catch {
-        missing.push(embed.path);
-      }
-    }
-    replacement.set(embed.source, `![${alt}](${url})`);
+    const name = embed.path.split("/").pop() ?? embed.path;
+    replacement.set(embed.source, `[${label}: ${name.replace(/[[\]]/g, "")}]`);
   }
-  const markdown = mapOutsideCode(stripNotiumFrontmatter(text), (chunk) =>
+  return mapOutsideCode(stripNotiumFrontmatter(text), (chunk) =>
     chunk.replace(EMBED_RE, (whole) => replacement.get(whole) ?? whole),
   );
-  return { markdown, missing };
 }
 
 /** A file name that every platform accepts, from the note title. */

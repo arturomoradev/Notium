@@ -6647,3 +6647,221 @@ input.m3-time-box:focus {
   box-shadow: var(--shadow);
   pointer-events: none;
 }
+
+/* ---------- Export dialog (src/lib/export/exportView.ts) ---------- */
+.note-export-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--text);
+}
+.note-export-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.note-export-heading {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-export-spacer {
+  flex: 1;
+}
+.note-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 18px;
+  background: var(--secondary-container);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.note-export-btn:not(:has(span)) {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+  background: transparent;
+}
+.note-export-btn:hover {
+  filter: brightness(1.08);
+}
+.note-export-overlay.is-busy .note-export-btn {
+  opacity: 0.55;
+  pointer-events: none;
+}
+@media (max-width: 480px) {
+  .note-export-heading {
+    display: none;
+  }
+  .note-export-btn {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .note-export-btn svg {
+    display: none;
+  }
+  .note-export-btn:not(:has(span)) svg {
+    display: block;
+  }
+}
+.note-export-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.note-export-overlay.is-loading .note-export-scroll {
+  opacity: 0.6;
+}
+.note-export-page {
+  box-sizing: border-box;
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px 36px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--ed-bg, var(--bg));
+  color: var(--ed-text, var(--text));
+  font-family: var(--font-ui);
+}
+@media (max-width: 480px) {
+  .note-export-scroll {
+    padding: 0;
+  }
+  .note-export-page {
+    padding: 24px 18px;
+    border: none;
+    border-radius: 0;
+  }
+}
+.note-export-title {
+  margin: 0 0 0.6em;
+  font-size: calc(var(--editor-font-size, 15px) * 1.85);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+.note-export-engine,
+.note-export-engine .cm-editor,
+.note-export-engine .cm-scroller {
+  height: auto;
+  overflow: visible !important;
+  background: transparent;
+}
+/* !important: the editor's compact (phone) rules pad .cm-content with higher specificity. */
+.note-export-engine .cm-content {
+  max-width: none !important;
+  padding: 0 !important;
+}
+/* Editing controls make no sense on paper or in an image. */
+.note-export-page .cm-block-actions,
+.note-export-page .cm-callout-edit,
+.note-export-page .cm-callout-fold,
+.note-export-page .cm-task-menu,
+.note-export-page .cm-note-embed-open,
+.note-export-page .cm-table-name-box,
+.note-export-page .cm-mermaid-widget > .cm-block-badge,
+.note-export-page .cm-cursorLayer,
+.note-export-page .cm-selectionLayer {
+  display: none !important;
+}
+.note-export-status {
+  position: absolute;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.note-export-status.is-visible {
+  opacity: 1;
+}
+.note-export-status.is-error {
+  color: var(--danger, #f2b8b5);
+}
+
+/* PDF: print only the preview, in the preview's theme. */
+/* No page margins: the theme background then reaches the edges of the sheet, and the
+   browser adds no header or footer (date, title, URL). The space goes inside the note,
+   repeated on every page by box-decoration-break. */
+@page {
+  margin: 0;
+}
+@media print {
+  /* White paper (exportView.ts prints dark previews in the light theme with dark accents). */
+  :root.note-printing,
+  :root.note-printing body,
+  :root.note-printing #app {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  :root.note-printing body > :not(.note-export-overlay) {
+    display: none !important;
+  }
+  :root.note-printing .note-export-overlay {
+    position: static;
+    display: block;
+    background: none;
+  }
+  :root.note-printing .note-export-bar,
+  :root.note-printing .note-export-status {
+    display: none !important;
+  }
+  :root.note-printing .note-export-scroll {
+    overflow: visible;
+    padding: 0;
+    opacity: 1 !important;
+  }
+  :root.note-printing .note-export-page {
+    max-width: none;
+    padding: 14mm 14mm;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    border: none;
+    border-radius: 0;
+    background: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  :root.note-printing
+    .note-export-page
+    :is(
+      .cm-callout,
+      .cm-table-wrap,
+      .cm-math-block,
+      .cm-mermaid-widget,
+      .cm-codeblock-widget,
+      .cm-note-embed,
+      img
+    ) {
+    break-inside: avoid;
+  }
+  :root.note-printing .note-export-page .cm-table-wrap {
+    overflow: visible !important;
+  }
+}

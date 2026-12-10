@@ -11,7 +11,7 @@
   } from "../../lib/vault/tree";
   import type { NoteSummaryDto, VaultProfileDto } from "../../lib/ipc/types";
   import { t } from "../../lib/i18n";
-  import { exportNoteAsMarkdown } from "../../lib/export/exportNote";
+  import { openNoteExport } from "../../lib/export/exportView";
 
   interface Props {
     treeContext: TreeContextTarget | null;
@@ -90,13 +90,13 @@
     onCloseContext();
   }
 
-  async function exportMarkdown(note: NoteSummaryDto): Promise<void> {
+  async function exportNote(note: NoteSummaryDto): Promise<void> {
     onCloseContext();
     onError("");
     try {
       // The open note may have edits the editor has not written yet.
       if (note.note_id === activeId) await onSaveBeforeAction();
-      await exportNoteAsMarkdown(note.note_id);
+      await openNoteExport(note.note_id);
     } catch (e) {
       onError(t("export.failed", { error: formatError(e) }));
     }
@@ -265,8 +265,8 @@
         >
           {t("tree.ctx.moveNote")}
         </button>
-        <button type="button" class="more-item" onclick={() => exportMarkdown(targetNote)}>
-          {t("tree.ctx.exportMarkdown")}
+        <button type="button" class="more-item" onclick={() => exportNote(targetNote)}>
+          {t("tree.ctx.export")}
         </button>
         <div class="menu-sep"></div>
         <button

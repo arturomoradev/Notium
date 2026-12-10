@@ -2,7 +2,15 @@
 // - Android: the `NotiumAndroid.saveDocument` bridge (system "Save to" dialog, SAF).
 // - Windows (WebView2) and Chromium browsers: the File System Access "Save as" picker.
 // - Other browsers (Firefox, Safari): a regular download.
-import { bytesToBase64 } from "./portableMarkdown";
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
+}
 
 export type SaveOutcome = "saved" | "cancelled";
 
