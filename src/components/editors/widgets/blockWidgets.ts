@@ -86,6 +86,8 @@ function renderCell(cell: HTMLElement, raw: string, result?: CellResult): void {
     (result?.formula && result.display !== null) ||
     (raw.length <= 24 && (parseCellNumber(raw, "es") ?? parseCellNumber(raw, "en")) !== null);
   cell.classList.toggle("cm-cell-number", numeric);
+  // An empty cell still gets one line of height (see `.cm-cell-blank`).
+  cell.classList.toggle("cm-cell-blank", raw.trim() === "");
   if (result?.formula && result.display !== null) {
     // The file keeps the formula; only the value is shown. Hover shows the formula.
     cell.classList.add("cm-cell-formula");

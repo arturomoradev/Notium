@@ -2317,6 +2317,10 @@ textarea,
   /* Many short columns scroll instead of squeezing to one word per line. */
   min-width: 4.5em;
 }
+/* An empty cell is as tall as one with a line of text, so an empty table isn't a thin stack of lines. */
+.cm-rendered-table .cm-cell-blank:not(:focus-within)::before {
+  content: "\200b";
+}
 /* Long words that would still blow a column up (URLs): break them, but only inside cells this wide. */
 .cm-rendered-table td > a,
 .cm-rendered-table td > .cm-rendered-link {
