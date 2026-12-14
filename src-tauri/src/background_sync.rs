@@ -24,14 +24,23 @@ pub fn register_app_vault(shared: SharedVault) {
 /// the app's own loop. Otherwise the vault is opened for this cycle only.
 fn run(app_data: &Path) -> Result<SyncCycleResult, CommandError> {
     sync::init_install_id(app_data);
+    state::init_state_base(app_data);
     if let Some(shared) = APP_VAULT.get() {
         if let Some((root, config)) = sync::snapshot_config(shared) {
             return sync::run_sync_cycle(shared, &root, &config);
         }
     }
     let root = state::vault_dir_in(app_data)?;
+    // Folder gone or storage permission withdrawn: nothing to sync until the app
+    // has the vault back (it would otherwise look like every note was deleted).
+    if state::vault_unreachable(&root) {
+        return Ok(SyncCycleResult::default());
+    }
     // Never create a vault or a sync config from the background.
-    if !root.join(".app").join("sync_config.json").is_file() {
+    // A vault still in the old layout moves its state out of the folder first,
+    // as opening it in the app would.
+    state::migrate_legacy_state(&root, &state::state_dir(&root))?;
+    if !state::state_dir(&root).join("sync_config.json").is_file() {
         return Ok(SyncCycleResult::default());
     }
     let config = sync::load_sync_config(&root);

@@ -41,6 +41,149 @@
   // Delete confirmation state
   let pendingDeleteVault = $state<VaultProfileDto | null>(null);
 
+  // Move-to-another-folder state (desktop)
+  let pendingMove = $state<{ path: string; provider: string | null } | null>(null);
+  let moving = $state(false);
+
+  /** Errors from `vault_move` come as `vault_move:<key>`; show their own message. */
+  function moveError(e: unknown): string {
+    const detail = (e as { detail?: unknown } | null)?.detail;
+    if (typeof detail === "string" && detail.startsWith("vault_move:")) {
+      const key = `vault.move.err.${detail.slice("vault_move:".length)}`;
+      const msg = t(key as Parameters<typeof t>[0]);
+      if (msg !== key) return msg;
+    }
+    return formatError(e);
+  }
+
+  interface AndroidStorageBridge {
+    hasStorageAccess: () => boolean;
+    requestStorageAccess: () => void;
+    pickVaultFolder: () => void;
+  }
+
+  /** The Android bridge for a vault in shared storage (absent on desktop and web). */
+  function androidStorage(): AndroidStorageBridge | null {
+    const bridge = (window as unknown as { NotiumAndroid?: Partial<AndroidStorageBridge> })
+      .NotiumAndroid;
+    return bridge?.pickVaultFolder && bridge.hasStorageAccess && bridge.requestStorageAccess
+      ? (bridge as AndroidStorageBridge)
+      : null;
+  }
+  const canPickPhoneFolder = $derived(!isDesktop && androidStorage() !== null);
+
+  /** Waits for one `notium:android-*` answer from MainActivity. */
+  function nextAndroidEvent<T>(name: string, start: () => void): Promise<T> {
+    return new Promise((resolve) => {
+      const handler = (ev: Event) => {
+        window.removeEventListener(name, handler);
+        resolve((ev as CustomEvent<T>).detail);
+      };
+      window.addEventListener(name, handler);
+      start();
+    });
+  }
+
+  // Android: explanation shown before asking for "All files access".
+  let askingStorage = $state(false);
+
+  // First run, after the name: keep the notes inside Notium or in a chosen folder.
+  let locationStep = $state(false);
+  /** The welcome flow is still running: the dialog cannot be dismissed. */
+  const welcoming = $derived(firstRun || locationStep);
+
+  function keepInternal(): void {
+    locationStep = false;
+    onClose();
+  }
+
+  async function grantStorageAndPick(): Promise<void> {
+    const bridge = androidStorage();
+    if (!bridge) return;
+    askingStorage = false;
+    const res = await nextAndroidEvent<{ granted: boolean }>("notium:android-storage-access", () =>
+      bridge.requestStorageAccess(),
+    );
+    if (!res?.granted) {
+      statusMsg = t("vault.phone.denied");
+      return;
+    }
+    await pickPhoneFolder();
+  }
+
+  async function pickPhoneFolder(): Promise<void> {
+    const bridge = androidStorage();
+    if (!bridge) return;
+    const res = await nextAndroidEvent<{ path: string | null; error?: string }>(
+      "notium:android-vault-folder",
+      () => bridge.pickVaultFolder(),
+    );
+    if (res?.path) {
+      await offerTarget(res.path, null);
+    } else if (res?.error === "not_internal" || res?.error === "not_local") {
+      error = t("vault.phone.notInternal");
+    }
+  }
+
+  // A picked folder that already is a Notium vault (e.g. left by an earlier install).
+  let pendingOpen = $state<string | null>(null);
+
+  /** Confirm moving into `path`, or opening it when it already is a vault. */
+  async function offerTarget(path: string, provider: string | null): Promise<void> {
+    if (await call("vault_is_vault", { path })) pendingOpen = path;
+    else pendingMove = { path, provider };
+  }
+
+  async function openExistingVault(): Promise<void> {
+    const path = pendingOpen;
+    if (!path) return;
+    pendingOpen = null;
+    locationStep = false;
+    await switchVault(path);
+  }
+
+  async function pickMoveTarget(): Promise<void> {
+    error = "";
+    statusMsg = "";
+    try {
+      if (!isDesktop) {
+        // Without shared-storage access, explain first; the vault stays private if refused.
+        if (androidStorage()?.hasStorageAccess()) await pickPhoneFolder();
+        else askingStorage = true;
+        return;
+      }
+      const selected = await call("vault_pick_folder", { title: t("vault.move.pick") });
+      if (!selected) return;
+      const provider = await call("vault_cloud_provider", { path: selected });
+      await offerTarget(selected, provider);
+    } catch (e) {
+      error = formatError(e);
+    }
+  }
+
+  async function confirmMove(): Promise<void> {
+    const target = pendingMove;
+    if (!target || moving) return;
+    error = "";
+    statusMsg = "";
+    moving = true;
+    try {
+      const res = await call("vault_move", { path: target.path });
+      pendingMove = null;
+      await loadProfiles();
+      onSwitched(res.info);
+      statusMsg = res.original_removed
+        ? t("vault.moved", { path: res.info.root })
+        : t("vault.moved.leftover", { path: res.info.root, old: res.old_root });
+      if (locationStep && res.original_removed) keepInternal();
+    } catch (e) {
+      error = moveError(e);
+      pendingMove = null;
+    } finally {
+      moving = false;
+    }
+  }
+
   async function loadProfiles(): Promise<void> {
     try {
       profiles = await call("vault_list_profiles");
@@ -60,8 +203,10 @@
     try {
       const info = await call("vault_rename_current", { name: trimmed });
       await loadProfiles();
+      // Next first-run step: where the notes are kept (only where a folder can be picked).
+      if (isDesktop || canPickPhoneFolder) locationStep = true;
       onSwitched(info);
-      onClose();
+      if (!locationStep) onClose();
     } catch (e) {
       error = formatError(e);
     }
@@ -284,7 +429,7 @@
   }
 
   function onDocMousedown(e: MouseEvent): void {
-    if (firstRun) return;
+    if (welcoming) return;
     if (root && !root.contains(e.target as Node)) onClose();
   }
 
@@ -292,19 +437,80 @@
     void loadProfiles();
   });
 
-  onMount(() => pushBackHandler(() => (firstRun ? false : (onClose(), true))));
+  onMount(() => pushBackHandler(() => (welcoming ? false : (onClose(), true))));
 </script>
 
 <svelte:window onmousedown={onDocMousedown} />
+
+{#snippet moveFlow()}
+  {#if pendingOpen}
+    <div class="vault-delete-confirm vault-move-confirm">
+      <strong>{t("vault.existing.title")}</strong>
+      <p><code>{pendingOpen}</code></p>
+      <p>{t("vault.existing.body", { name: currentVault?.name ?? "Notium" })}</p>
+      <div class="vault-delete-actions">
+        <button type="button" class="trash-btn" onclick={() => (pendingOpen = null)}>
+          {t("common.cancel")}
+        </button>
+        <button type="button" class="primary" onclick={() => void openExistingVault()}>
+          {t("vault.existing.open")}
+        </button>
+      </div>
+    </div>
+  {:else if askingStorage}
+    <div class="vault-delete-confirm vault-move-confirm">
+      <strong>{t("vault.phone.permTitle")}</strong>
+      <p>{t("vault.phone.permBody")}</p>
+      <div class="vault-delete-actions">
+        <button type="button" class="trash-btn" onclick={() => (askingStorage = false)}>
+          {t("common.cancel")}
+        </button>
+        <button type="button" class="primary" onclick={() => void grantStorageAndPick()}>
+          {t("vault.phone.permYes")}
+        </button>
+      </div>
+    </div>
+  {:else if pendingMove}
+    <div class="vault-delete-confirm vault-move-confirm">
+      <strong>{t("vault.move.confirm", { name: currentVault?.name ?? "Notium" })}</strong>
+      <p><code>{pendingMove.path}</code></p>
+      <p>{t("vault.move.confirmBody")}</p>
+      {#if pendingMove.provider}
+        <p class="vault-move-cloud">
+          {t("vault.move.cloud", { provider: pendingMove.provider })}
+        </p>
+      {/if}
+      <div class="vault-delete-actions">
+        <button
+          type="button"
+          class="trash-btn"
+          disabled={moving}
+          onclick={() => (pendingMove = null)}
+        >
+          {t("common.cancel")}
+        </button>
+        <button type="button" class="primary" disabled={moving} onclick={() => void confirmMove()}>
+          {moving ? t("vault.moving") : t("vault.move.yes")}
+        </button>
+      </div>
+    </div>
+  {:else}
+    <div class="vault-input-row">
+      <button type="button" class="trash-btn" onclick={() => void pickMoveTarget()}
+        >{t("vault.move.button")}</button
+      >
+    </div>
+  {/if}
+{/snippet}
 
 <div class="modal-overlay">
   <div class="modal vault-modal" bind:this={root} role="dialog" aria-label={t("vault.title")}>
     <div class="modal-header">
       <h2>
         <Icon name="folder" size={16} />
-        {firstRun ? t("vault.welcome") : t("vault.title")}
+        {locationStep ? t("vault.where.title") : firstRun ? t("vault.welcome") : t("vault.title")}
       </h2>
-      {#if !firstRun}
+      {#if !welcoming}
         <button class="icon-btn" onclick={onClose} aria-label={t("common.close")}
           ><Icon name="x" size={20} /></button
         >
@@ -319,7 +525,34 @@
         <div class="reload-banner">{statusMsg}</div>
       {/if}
 
-      {#if firstRun}
+      {#if locationStep}
+        <div class="vault-section">
+          <strong>{t("vault.where.question")}</strong>
+          {#if askingStorage || pendingMove || pendingOpen}
+            {@render moveFlow()}
+          {:else}
+            <div class="vault-where-options">
+              <button type="button" class="vault-where-option" onclick={keepInternal}>
+                <strong>{t("vault.where.internal")}</strong>
+                <span class="setting-hint">{t("vault.where.internal.hint")}</span>
+              </button>
+              <button
+                type="button"
+                class="vault-where-option"
+                onclick={() => void pickMoveTarget()}
+              >
+                <strong>{t("vault.where.folder")}</strong>
+                <span class="setting-hint"
+                  >{isDesktop
+                    ? t("vault.where.folder.hint")
+                    : t("vault.where.folder.hintPhone")}</span
+                >
+              </button>
+            </div>
+            <span class="setting-hint">{t("vault.where.later")}</span>
+          {/if}
+        </div>
+      {:else if firstRun}
         <div class="vault-section">
           <strong>{t("vault.firstName")}</strong>
           <span class="setting-hint">{t("vault.firstName.hint")}</span>
@@ -436,6 +669,16 @@
           </div>
         {/if}
 
+        {#if isDesktop || canPickPhoneFolder}
+          <div class="vault-section">
+            <strong>{isDesktop ? t("vault.move") : t("vault.phone")}</strong>
+            <span class="setting-hint"
+              >{isDesktop ? t("vault.move.hint") : t("vault.phone.hint")}</span
+            >
+            {@render moveFlow()}
+          </div>
+        {/if}
+
         <div class="vault-section">
           <strong>{t("vault.backup")}</strong>
           <span class="setting-hint">{t("vault.backup.hint")}</span>
@@ -481,7 +724,7 @@
       {/if}
     </div>
 
-    {#if !firstRun}
+    {#if !welcoming}
       <div class="modal-footer">
         <button type="button" class="primary" onclick={onClose}>{t("common.close")}</button>
       </div>

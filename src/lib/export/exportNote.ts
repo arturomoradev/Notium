@@ -1,12 +1,14 @@
-// "Export as Markdown" for a single note (prototype of the export feature).
-import { call } from "../ipc/commands";
+// "Export as Markdown" for a single note.
 import { t } from "../i18n";
 import { exportFileName, toPortableMarkdown } from "./portableMarkdown";
-import { saveExportedFile, type SaveOutcome } from "./saveFile";
+import { pickSaveTarget, type SaveOutcome } from "./saveFile";
 
-export async function exportNoteAsMarkdown(noteId: string): Promise<SaveOutcome> {
-  const { note, content } = await call("note_read", { noteId });
+const MIME = "text/markdown";
+
+/** Saves a note as portable Markdown. The picker opens first, while the click still counts. */
+export async function exportNoteAsMarkdown(title: string, content: string): Promise<SaveOutcome> {
+  const target = await pickSaveTarget(exportFileName(title, "md"), MIME, t("export.md.fileType"));
+  if (!target) return "cancelled";
   const markdown = toPortableMarkdown(content, t("export.md.attachment"));
-  const blob = new Blob([markdown], { type: "text/markdown" });
-  return saveExportedFile(exportFileName(note.title, "md"), blob, t("export.md.fileType"));
+  return target.write(new Blob([markdown], { type: MIME }));
 }

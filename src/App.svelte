@@ -14,6 +14,7 @@
   import TrashModal from "./components/TrashModal.svelte";
   import VaultModal from "./components/VaultModal.svelte";
   import AttachmentsModal from "./components/AttachmentsModal.svelte";
+  import GraphView from "./components/graph/GraphView.svelte";
   import SidebarDrawer from "./components/navigation/SidebarDrawer.svelte";
   import TreeActionModal from "./components/navigation/TreeActionModal.svelte";
   import RightInspectorPanel from "./components/panels/RightInspectorPanel.svelte";
@@ -117,6 +118,7 @@
   let trashOpen = $state(false);
   let vaultModalOpen = $state(false);
   let attachmentsModalOpen = $state(false);
+  let graphOpen = $state(false);
   let firstRunVaultSetup = $state(false);
   let moreOpen = $state(false);
   let attachmentMenu = $state(false);
@@ -1000,6 +1002,7 @@
     (async () => {
       try {
         vault = await call("vault_init");
+        if (vault.unavailable_vault) error = t("vault.fallback", { path: vault.unavailable_vault });
         if (vault.is_first_run) {
           firstRunVaultSetup = true;
           vaultModalOpen = true;
@@ -1111,6 +1114,12 @@
           onclick={() => ((sidebarOpen = true), (drawerView = "tasks"))}
           ><Icon name="checklist" size={18} /></button
         >
+        <button
+          class="ribbon-btn"
+          class:active={graphOpen}
+          title={t("graph.title")}
+          onclick={() => (graphOpen = !graphOpen)}><Icon name="graph" size={18} /></button
+        >
         <button class="ribbon-btn" title={t("app.newNote")} onclick={() => void createNote()}
           ><Icon name="note-new" size={18} /></button
         >
@@ -1176,6 +1185,7 @@
     {touchDraggingActive}
     onSetSidebarOpen={(open) => (sidebarOpen = open)}
     onSetDrawerView={(view) => (drawerView = view)}
+    onOpenGraph={() => (graphOpen = true)}
     onSetActiveFolder={(folder) => (activeFolder = folder)}
     onSetTouchDragging={(active) => {
       touchDraggingActive = active;
@@ -1268,6 +1278,9 @@
                 >{t("menu.deleteNote")}</button
               >
               <div class="menu-sep"></div>
+              <button class="more-item" onclick={() => ((moreOpen = false), (graphOpen = true))}
+                >{t("menu.graph")}</button
+              >
               <button
                 class="more-item"
                 onclick={() => ((moreOpen = false), (panelOpen = !panelOpen))}
@@ -1457,6 +1470,14 @@
           <Icon name="x" size={22} />
         </button>
       </div>
+    {/if}
+    {#if graphOpen}
+      <GraphView
+        {notes}
+        {activeId}
+        onOpenNote={(id) => ((graphOpen = false), void openNote(id))}
+        onClose={() => (graphOpen = false)}
+      />
     {/if}
   </main>
 

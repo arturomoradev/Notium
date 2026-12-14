@@ -461,7 +461,7 @@ fn write_config_file(
     config: &SyncConfig,
     keep_token: bool,
 ) -> Result<(), CommandError> {
-    let app_dir = vault_root.join(".app");
+    let app_dir = crate::state::state_dir(vault_root);
     fs::create_dir_all(&app_dir)?;
     let mut on_disk = config.clone();
     if !keep_token {
@@ -507,11 +507,31 @@ fn vault_binding(vault_root: &Path) -> String {
     notium_core::hash::content_hash(format!("{install}/{root}").as_bytes())[..16].to_string()
 }
 
-/// Read sync configuration from `<vault>/.app/sync_config.json`, resolving the
+/// After the app moved this vault to `new_root`, bind its sync config to the
+/// new folder while keeping the device id: a move is the same copy of the
+/// vault, not a second one.
+pub fn rebind_moved_vault(new_root: &Path) -> Result<(), CommandError> {
+    let p = crate::state::state_dir(new_root).join("sync_config.json");
+    let Ok(bytes) = fs::read(&p) else {
+        return Ok(());
+    };
+    let mut cfg: SyncConfig = serde_json::from_slice(&bytes)?;
+    cfg.bound_to = vault_binding(new_root);
+    // Rewrite only the binding; the token stays wherever it already is.
+    let keep_token = !cfg.auth_token.is_empty();
+    write_config_file(new_root, &cfg, keep_token)
+}
+
+/// Hold this while the vault folder is moved: no sync cycle runs meanwhile.
+pub fn hold_sync_cycles() -> std::sync::MutexGuard<'static, ()> {
+    SYNC_CYCLE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Read sync configuration from the vault's state folder (`sync_config.json`), resolving the
 /// auth token from the OS credential store. A plaintext token left in the file
 /// by an older version is migrated to the credential store on first load.
 pub fn load_sync_config(vault_root: &Path) -> SyncConfig {
-    let p = vault_root.join(".app").join("sync_config.json");
+    let p = crate::state::state_dir(vault_root).join("sync_config.json");
     let binding = vault_binding(vault_root);
     if let Ok(bytes) = fs::read(&p) {
         if let Ok(mut cfg) = serde_json::from_slice::<SyncConfig>(&bytes) {
@@ -791,7 +811,7 @@ fn apply_folder_op(h: &mut VaultHandle, folder: &str, delete: bool) -> Result<bo
     if clean.is_empty() {
         return Ok(false);
     }
-    let dir = h.vault.root.join(vault::NOTES_MD).join(&clean);
+    let dir = h.vault.abs(vault::NOTES_MD).join(&clean);
     let mut known = synced_folders(h)?;
     let changed = if delete {
         known.remove(&clean);
@@ -1426,7 +1446,7 @@ pub fn run_sync_cycle(
     // delete them on the server, which tells the other devices. A missing
     // attachments folder is not taken as "delete everything".
     let gone = with_vault(shared, root, |h| {
-        if !h.vault.root.join(vault::ATTACHMENTS).is_dir() {
+        if !h.vault.abs(vault::ATTACHMENTS).is_dir() {
             return Ok(Vec::new());
         }
         let synced = h.sync.synced_blobs().map_err(sql_err)?;
@@ -2055,7 +2075,7 @@ mod tests {
         assert_eq!(a.sync.get_unpushed_ops().unwrap().len(), 2);
 
         apply_pulled_ops(&mut b, &ops, "dev_b").unwrap();
-        let sub = b.vault.root.join("notes/markdown/Vacía/Sub");
+        let sub = b.vault.abs("notes/markdown/Vacía/Sub");
         assert!(sub.is_dir());
         // B received them, so it does not announce them back.
         journal_folder_changes(&mut b, "dev_b").unwrap();
@@ -2065,14 +2085,14 @@ mod tests {
         a.sync
             .mark_ops_synced(&ops.iter().map(|o| o.op_id.as_str()).collect::<Vec<_>>())
             .unwrap();
-        fs::remove_dir_all(a.vault.root.join("notes/markdown/Vacía")).unwrap();
+        fs::remove_dir_all(a.vault.abs("notes/markdown/Vacía")).unwrap();
         journal_folder_changes(&mut a, "dev_a").unwrap();
         let deletes = a.sync.get_unpushed_ops().unwrap();
         assert_eq!(deletes[0].note_id, "folder:Vacía/Sub", "children go first");
-        fs::write(b.vault.root.join("notes/markdown/Vacía/n.md"), "x").unwrap();
+        fs::write(b.vault.abs("notes/markdown/Vacía/n.md"), "x").unwrap();
         apply_pulled_ops(&mut b, &deletes, "dev_b").unwrap();
         assert!(!sub.exists());
-        assert!(b.vault.root.join("notes/markdown/Vacía").is_dir());
+        assert!(b.vault.abs("notes/markdown/Vacía").is_dir());
     }
 
     #[test]
@@ -2494,7 +2514,7 @@ mod tests {
         let path = path_of(&h, &note);
         let mut bytes = h.vault.read(&path).unwrap();
         bytes.extend_from_slice(b"- [x] done\n");
-        std::fs::write(h.vault.root.join(&path), &bytes).unwrap();
+        std::fs::write(h.vault.abs(&path), &bytes).unwrap();
         let rev = h.sync.get_current(&note).unwrap().unwrap().0;
         assert_eq!(journal_external_edits(&mut h, "dev_a").unwrap(), 1);
         let ops = h.sync.get_unpushed_ops().unwrap();
@@ -2657,7 +2677,7 @@ mod tests {
         assert!(note.is_some());
         let rec = note.unwrap();
         assert_eq!(rec.title, "Nota desde la nube");
-        assert!(h.vault.root.join(&rec.path).exists());
+        assert!(h.vault.abs(&rec.path).exists());
     }
 }
 

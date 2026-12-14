@@ -43,6 +43,7 @@
     touchDraggingActive: boolean;
     onSetSidebarOpen: (open: boolean) => void;
     onSetDrawerView: (view: DrawerView) => void;
+    onOpenGraph: () => void;
     onSetActiveFolder: (folder: string) => void;
     onSetTouchDragging: (active: boolean) => void;
     onShowTreeContext: (ctx: TreeContextTarget) => void;
@@ -75,6 +76,7 @@
     touchDraggingActive,
     onSetSidebarOpen,
     onSetDrawerView,
+    onOpenGraph,
     onSetActiveFolder,
     onSetTouchDragging,
     onShowTreeContext,
@@ -816,6 +818,12 @@
             <button class:active={drawerView === "tasks"} onclick={() => selectMobileView("tasks")}>
               <Icon name="checklist" size={17} />
               {t("tasks.title")}
+            </button>
+            <button
+              onclick={() => ((mobileViewMenuOpen = false), onSetSidebarOpen(false), onOpenGraph())}
+            >
+              <Icon name="graph" size={17} />
+              {t("graph.title")}
             </button>
           </div>
         {/if}

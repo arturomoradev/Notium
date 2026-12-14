@@ -66,6 +66,8 @@ const ALFA = `# Proyecto Alfa
 - [ ] Enviar presupuesto al cliente 📅 ${day(-1)}
 - [ ] Revisar contrato 📅 ${day(0)} 17:00 ⏰ ${day(0)} 16:00
 - [ ] Preparar demo 📅 ${day(3)}
+- [ ] Informe semanal 🔁 every week 📅 ${day(-2)} 10:00 ⏰ ${day(-3)} 20:00
+- [ ] Ir al barbero 🔁 every 4 weeks when done 📅 ${day(-5)}
 - [x] Reunión de arranque con el cliente para repasar el alcance completo del proyecto y los plazos
 `;
 const IDEAS = `# Ideas
@@ -124,6 +126,48 @@ const syncStatus = {
   last_error: null,
 };
 
+/**
+ * A made-up vault for previewing the graph view: the demo notes plus topic clusters and a few
+ * orphans. `?graph=2000` instead builds a random vault of that size, to check performance.
+ */
+function mockGraph() {
+  const big = Number(new URLSearchParams(location.search).get("graph"));
+  const nodes = notes.map((n) => ({ id: n.note_id, title: n.title, path: n.path }));
+  const edges: [string, string][] = [
+    ["n0", "n1"],
+    ["n3", "n1"],
+    ["n3", "n0"],
+  ];
+  const add = (id: string, title: string) => (nodes.push({ id, title, path: `${title}.md` }), id);
+  if (big > 0) {
+    for (let i = 0; i < big; i++) {
+      add(`r${i}`, `Nota ${i + 1}`);
+      if (i > 0 && Math.random() < 0.85) edges.push([`r${i}`, `r${Math.floor(Math.random() * i)}`]);
+      if (i > 5 && Math.random() < 0.3) edges.push([`r${i}`, `r${Math.floor(Math.random() * 6)}`]);
+    }
+    return { nodes, edges };
+  }
+  const topics: Record<string, string[]> = {
+    Contabilidad: ["Asientos", "Balance", "IVA trimestral", "Amortizaciones", "Nóminas"],
+    Recetas: ["Pad thai", "Curry verde", "Arroz frito", "Salsa de cacahuete"],
+    Viajes: ["Lisboa", "Oporto", "Lista de equipaje", "Presupuesto viaje"],
+    Lecturas: ["Hábitos atómicos", "El arte de pensar", "Notas de lectura"],
+    "Proyecto Alfa": ["Reunión 3 dic", "Presupuesto", "Contrato", "Demo"],
+  };
+  for (const [hub, leaves] of Object.entries(topics)) {
+    const h = nodes.find((n) => n.title === hub)?.id ?? add(`h-${hub}`, hub);
+    leaves.forEach((leaf, i) => {
+      const id = add(`l-${hub}-${i}`, leaf);
+      edges.push([id, h]);
+      if (i > 0 && i % 2 === 0) edges.push([id, `l-${hub}-${i - 1}`]);
+    });
+  }
+  edges.push(["h-Contabilidad", "n1"], ["l-Viajes-3", "l-Contabilidad-1"], ["n3", "h-Lecturas"]);
+  edges.push(["h-Recetas", "n3"], ["l-Lecturas-2", "n0"]);
+  ["Borrador sin título", "Lista de la compra", "Idea suelta"].forEach((t, i) => add(`o${i}`, t));
+  return { nodes, edges };
+}
+
 export function installMockBackend(): void {
   mockIPC(
     (cmd, payload) => {
@@ -133,6 +177,17 @@ export function installMockBackend(): void {
           return {
             root: "/mock",
             name: "Demo",
+            notes: notes.length,
+            attachments: 0,
+            folders: 1,
+            opened: true,
+            // `?firstrun` previews the welcome flow.
+            is_first_run: location.search.includes("firstrun"),
+          };
+        case "vault_rename_current":
+          return {
+            root: `/mock/${String(args.name ?? "Demo")}`,
+            name: String(args.name ?? "Demo"),
             notes: notes.length,
             attachments: 0,
             folders: 1,
@@ -172,6 +227,12 @@ export function installMockBackend(): void {
                 },
               ]
             : [];
+        case "graph_get":
+          return mockGraph();
+        case "vault_pick_folder":
+          return "C:\\Users\\Usuario\\OneDrive\\Notas";
+        case "vault_cloud_provider":
+          return String(args.path ?? "").includes("OneDrive") ? "OneDrive" : null;
         case "get_sync_status":
         case "sync_now":
         case "pause_sync":

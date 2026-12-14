@@ -12,7 +12,17 @@ export function samePath(a: string, b: string): boolean {
   return norm(a).toLowerCase() === norm(b).toLowerCase();
 }
 
-/** The vault holding `file` and the file's vault-relative path, or null when it is in none. */
+/**
+ * The app's path of a file at `diskRel` inside a vault folder. Notes sit directly in `notes/`
+ * on disk, while the app (index, sync) still names them `notes/markdown/…`.
+ */
+export function vaultPathFromDisk(diskRel: string): string {
+  return diskRel.startsWith("notes/")
+    ? `notes/markdown/${diskRel.slice("notes/".length)}`
+    : diskRel;
+}
+
+/** The vault holding `file` and the file's vault path (as the app names it), or null when it is in none. */
 export function locateInVault(
   file: string,
   vaultRoots: string[],
@@ -21,7 +31,7 @@ export function locateInVault(
   for (const root of vaultRoots) {
     const r = norm(root);
     if (f.toLowerCase().startsWith(r.toLowerCase() + "/")) {
-      return { root, rel: f.slice(r.length + 1) };
+      return { root, rel: vaultPathFromDisk(f.slice(r.length + 1)) };
     }
   }
   return null;

@@ -4,13 +4,19 @@ import { locateInVault, samePath, withNewlinesOf } from "../src/lib/vault/paths.
 
 test("locateInVault finds the vault and the relative path", () => {
   const roots = ["E:\\Notes\\Work", "/home/a/Vault/"];
-  assert.deepEqual(locateInVault("e:\\notes\\work\\notes\\markdown\\A.md", roots), {
+  // Notes sit directly in notes/ on disk; the app names them notes/markdown/….
+  assert.deepEqual(locateInVault("e:\\notes\\work\\notes\\A.md", roots), {
     root: "E:\\Notes\\Work",
     rel: "notes/markdown/A.md",
   });
+  // A user folder called "markdown" inside notes/.
   assert.deepEqual(locateInVault("/home/a/Vault/notes/markdown/b.md", roots), {
     root: "/home/a/Vault/",
-    rel: "notes/markdown/b.md",
+    rel: "notes/markdown/markdown/b.md",
+  });
+  assert.deepEqual(locateInVault("/home/a/Vault/attachments/x.png", roots), {
+    root: "/home/a/Vault/",
+    rel: "attachments/x.png",
   });
   // A sibling folder sharing the prefix is not inside the vault.
   assert.equal(locateInVault("E:\\Notes\\Work2\\a.md", roots), null);

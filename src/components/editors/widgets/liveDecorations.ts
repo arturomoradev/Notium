@@ -276,9 +276,7 @@ export function buildLiveDecorations(
           for (const n of [last + 1, last + 2]) {
             if (n <= doc.lines && /^\s*\^/.test(doc.line(n).text)) {
               const nameLine = doc.line(n);
-              decos.push(
-                Decoration.replace({ block: true }).range(nameLine.from, nameLine.to),
-              );
+              decos.push(Decoration.replace({ block: true }).range(nameLine.from, nameLine.to));
               break;
             }
           }
@@ -389,7 +387,7 @@ export function buildLiveDecorations(
         occupy(tk.from, tk.to);
         decos.push(
           Decoration.replace({
-            widget: new TaskMetaChipWidget(tk.kind, task.meta, task.checked),
+            widget: new TaskMetaChipWidget(tk.kind, task.meta, task.checked, task.done),
           }).range(start + tk.from, start + tk.to),
         );
       }

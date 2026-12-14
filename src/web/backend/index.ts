@@ -15,7 +15,14 @@ import { loadCache } from "../cache.ts";
 import type { Session } from "../session.ts";
 import { initCore } from "../core.ts";
 import { importAttachment, listAttachments, readAttachment } from "./attachments.ts";
-import { backlinks, linkReferences, outlinks, repairLinks, unlinkedMentions } from "./links.ts";
+import {
+  backlinks,
+  graph,
+  linkReferences,
+  outlinks,
+  repairLinks,
+  unlinkedMentions,
+} from "./links.ts";
 import {
   createFolder,
   createNote,
@@ -107,6 +114,7 @@ const handlers: Handlers = {
   resume_sync: statusCopy,
   note_get_backlinks: ({ noteId }) => backlinks(liveNotes(), pathOf, noteId),
   note_get_outlinks: ({ noteId }) => outlinks(liveNotes(), pathOf, find(noteId), vault.state.blobs),
+  graph_get: () => graph(liveNotes(), pathOf),
   note_unlinked_mentions: ({ noteId, title }) =>
     unlinkedMentions(liveNotes(), pathOf, noteId, title),
   note_check_link_references: ({ oldTitle }) => linkReferences(liveNotes(), pathOf, oldTitle),

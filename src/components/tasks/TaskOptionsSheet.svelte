@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Due date and reminder of one task: a bottom sheet on phones, a dialog on desktop.
+  // Due date, reminder and repetition of one task: a bottom sheet on phones, a dialog on desktop.
   import { onMount, untrack } from "svelte";
   import Icon from "../editors/Icon.svelte";
   import { pushBackHandler } from "../../lib/backStack";
@@ -7,10 +7,18 @@
   import {
     DEFAULT_REMIND_TIME,
     localDate,
+    nextRepeatMeta,
     toDateStr,
     toTimeStr,
     type TaskMeta,
   } from "../../lib/tasks/taskMeta";
+  import {
+    formatRecurrence,
+    parseRecurrence,
+    weekdayNames,
+    type Recurrence,
+    type RecurUnit,
+  } from "../../lib/tasks/recurrence";
   import { taskSheet, type TaskSheetRequest } from "../../lib/tasks/taskSheet.svelte";
   import { ensureReminderPermission } from "../../lib/tasks/reminders";
   import { lang } from "../../lib/i18n";
@@ -45,6 +53,59 @@
   let remindDate = $state(initial.remind?.split(" ")[0] ?? "");
   let remindTime = $state(initial.remind?.split(" ")[1] ?? "");
   let saving = $state(false);
+
+  // Repetition: a preset, or a custom rule edited field by field.
+  type RepeatMode = "none" | "day" | "weekday" | "week" | "month" | "year" | "custom";
+  const PRESETS = ["day", "weekday", "week", "month", "year"] as const;
+  const PRESET_RULE: Record<(typeof PRESETS)[number], string> = {
+    day: "every day",
+    weekday: "every weekday",
+    week: "every week",
+    month: "every month",
+    year: "every year",
+  };
+  const UNITS: RecurUnit[] = ["day", "week", "month", "year"];
+  const initialRule = initial.repeat ? parseRecurrence(initial.repeat) : null;
+  let repeatMode = $state<RepeatMode>(detectRepeat(initialRule));
+  let whenDone = $state(initialRule?.whenDone ?? false);
+  let customEvery = $state(initialRule?.every ?? 1);
+  let customUnit = $state<RecurUnit>(initialRule?.unit ?? "week");
+  let customDays = $state<number[]>(initialRule?.weekdays ?? []);
+  let customMonthDay = $state<number | null>(initialRule?.monthDay ?? null);
+  // Monday first.
+  const dayOrder = [1, 2, 3, 4, 5, 6, 0];
+  const shortDays = weekdayNames(lang, "short");
+
+  function detectRepeat(r: Recurrence | null): RepeatMode {
+    if (!r) return "none";
+    const plain = formatRecurrence({ ...r, whenDone: false });
+    for (const p of PRESETS) if (PRESET_RULE[p] === plain) return p;
+    return "custom";
+  }
+
+  function toggleDay(d: number): void {
+    customDays = customDays.includes(d)
+      ? customDays.filter((x) => x !== d)
+      : [...customDays, d].sort((a, b) => a - b);
+  }
+
+  /** The rule as stored, or null. */
+  const repeatValue = $derived.by((): string | null => {
+    if (repeatMode === "none") return null;
+    let rule: Recurrence;
+    if (repeatMode === "custom") {
+      rule = {
+        every: Math.min(999, Math.max(1, Math.round(Number(customEvery) || 1))),
+        unit: customUnit,
+        weekdays: customUnit === "week" ? customDays : [],
+        monthDay: customUnit === "month" ? customMonthDay : null,
+        whenDone,
+      };
+    } else {
+      rule = { ...parseRecurrence(PRESET_RULE[repeatMode])!, whenDone };
+    }
+    return formatRecurrence(rule);
+  });
   // The M3 date or time picker open over the sheet, and which field it fills.
   let picker = $state<{ kind: "date" | "time"; field: "due" | "remind" } | null>(null);
 
@@ -120,6 +181,24 @@
     return `${toDateStr(at)} ${toTimeStr(at)}`;
   });
 
+  /** When the next repetition would fall if the task were completed today. */
+  const nextRepeat = $derived.by((): string | null => {
+    if (!repeatValue) return null;
+    const next = nextRepeatMeta(
+      {
+        due: dueDate || null,
+        dueTime: null,
+        remind: remindValue,
+        repeat: repeatValue,
+      },
+      toDateStr(new Date()),
+    );
+    const d = next?.due ?? next?.remind?.split(" ")[0];
+    return d
+      ? localDate(d).toLocaleDateString(lang, { weekday: "long", day: "numeric", month: "long" })
+      : null;
+  });
+
   const remindInPast = $derived(
     remindValue !== null &&
       localDate(remindValue.split(" ")[0], remindValue.split(" ")[1]).getTime() < Date.now(),
@@ -132,6 +211,7 @@
       due: dueDate || null,
       dueTime: dueDate && dueTime ? dueTime : null,
       remind: remindValue,
+      repeat: repeatValue,
     };
     try {
       await request.apply(meta);
@@ -142,7 +222,7 @@
   }
 
   async function removeAll(): Promise<void> {
-    await request.apply({ due: null, dueTime: null, remind: null });
+    await request.apply({ due: null, dueTime: null, remind: null, repeat: null });
     taskSheet.close();
   }
 
@@ -322,10 +402,107 @@
           <p class="task-sheet-hint warn">{t("tasks.remind.denied")}</p>
         {/if}
       </section>
+
+      <section>
+        <h3><Icon name="repeat" size={18} /> {t("tasks.repeat")}</h3>
+        <div class="task-chips">
+          <button
+            type="button"
+            class="task-chip"
+            class:active={repeatMode === "none"}
+            onclick={() => (repeatMode = "none")}>{t("tasks.repeat.none")}</button
+          >
+          {#each PRESETS as mode (mode)}
+            <button
+              type="button"
+              class="task-chip"
+              class:active={repeatMode === mode}
+              onclick={() => (repeatMode = mode)}>{t(`tasks.repeat.${mode}`)}</button
+            >
+          {/each}
+          <button
+            type="button"
+            class="task-chip"
+            class:active={repeatMode === "custom"}
+            onclick={() => (repeatMode = "custom")}>{t("tasks.repeat.custom")}</button
+          >
+        </div>
+        {#if repeatMode === "custom"}
+          <div class="task-repeat-custom">
+            <label class="task-repeat-every">
+              <span>{t("tasks.repeat.every")}</span>
+              <input
+                type="number"
+                min="1"
+                max="999"
+                inputmode="numeric"
+                bind:value={customEvery}
+                aria-label={t("tasks.repeat.every")}
+              />
+              <select bind:value={customUnit} aria-label={t("tasks.repeat")}>
+                {#each UNITS as u (u)}
+                  <option value={u}>{t(`tasks.repeat.unit.${u}`)}</option>
+                {/each}
+              </select>
+            </label>
+            {#if customUnit === "week"}
+              <div class="task-repeat-days" role="group" aria-label={t("tasks.repeat.onDays")}>
+                {#each dayOrder as d (d)}
+                  <button
+                    type="button"
+                    class="task-day"
+                    class:active={customDays.includes(d)}
+                    aria-pressed={customDays.includes(d)}
+                    onclick={() => toggleDay(d)}>{shortDays[d].replace(".", "")}</button
+                  >
+                {/each}
+              </div>
+            {:else if customUnit === "month"}
+              <label class="task-repeat-every">
+                <span>{t("tasks.repeat.monthDay")}</span>
+                <select
+                  value={customMonthDay === null ? "" : String(customMonthDay)}
+                  onchange={(e) => {
+                    const v = e.currentTarget.value;
+                    customMonthDay = v === "" ? null : Number(v);
+                  }}
+                >
+                  <option value="">{t("tasks.repeat.sameDay")}</option>
+                  {#each Array.from({ length: 31 }, (_, i) => i + 1) as d (d)}
+                    <option value={String(d)}>{d}</option>
+                  {/each}
+                  <option value="-1">{t("tasks.repeat.lastDay")}</option>
+                </select>
+              </label>
+            {/if}
+          </div>
+        {/if}
+        {#if repeatValue}
+          <div class="seg task-repeat-from" role="radiogroup" aria-label={t("tasks.repeat.from")}>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!whenDone}
+              class:active={!whenDone}
+              onclick={() => (whenDone = false)}>{t("tasks.repeat.fromDue")}</button
+            >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={whenDone}
+              class:active={whenDone}
+              onclick={() => (whenDone = true)}>{t("tasks.repeat.fromDone")}</button
+            >
+          </div>
+          <p class="task-sheet-hint">
+            {nextRepeat ? t("tasks.repeat.next", { when: nextRepeat }) : t("tasks.repeat.hint")}
+          </p>
+        {/if}
+      </section>
     </div>
 
     <div class="modal-footer task-sheet-footer">
-      {#if initial.due || initial.remind}
+      {#if initial.due || initial.remind || initial.repeat}
         <button type="button" class="task-text-btn danger" onclick={() => void removeAll()}
           >{t("tasks.clear")}</button
         >

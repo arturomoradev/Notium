@@ -43,36 +43,17 @@ function saveWithAndroid(
   );
 }
 
-export async function saveExportedFile(
-  filename: string,
-  blob: Blob,
-  description: string,
-): Promise<SaveOutcome> {
-  const w = window as unknown as {
-    NotiumAndroid?: AndroidSaveBridge;
-    showSaveFilePicker?: SavePicker;
-  };
-  const android = w.NotiumAndroid;
-  if (android?.saveDocument) {
-    return saveWithAndroid(android as Required<AndroidSaveBridge>, filename, blob);
-  }
-  if (typeof w.showSaveFilePicker === "function") {
-    const ext = filename.split(".").pop() ?? "";
-    let handle: Awaited<ReturnType<SavePicker>>;
-    try {
-      handle = await w.showSaveFilePicker({
-        suggestedName: filename,
-        types: [{ description, accept: { [blob.type]: [`.${ext}`] } }],
-      });
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return "cancelled";
-      throw e;
-    }
-    const out = await handle.createWritable();
-    await out.write(blob);
-    await out.close();
-    return "saved";
-  }
+interface PickerWindow {
+  NotiumAndroid?: AndroidSaveBridge;
+  showSaveFilePicker?: SavePicker;
+}
+
+/** Where an export is written once its contents are ready. */
+export interface SaveTarget {
+  write: (blob: Blob) => Promise<SaveOutcome>;
+}
+
+function download(filename: string, blob: Blob): SaveOutcome {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -80,4 +61,64 @@ export async function saveExportedFile(
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return "saved";
+}
+
+/** The click's user activation is gone (Chromium only keeps it for a few seconds). */
+function activationExpired(): boolean {
+  const ua = (navigator as unknown as { userActivation?: { isActive: boolean } }).userActivation;
+  return ua !== undefined && !ua.isActive;
+}
+
+/**
+ * Asks where to save `filename` before the file exists. Call it straight from the click,
+ * before slow work (rendering a JPG can take many seconds): browsers only open the
+ * "Save as" picker while the click's user activation lasts. Returns null if cancelled.
+ * Without activation (or if the browser refuses the picker) it falls back to a download.
+ */
+export async function pickSaveTarget(
+  filename: string,
+  mime: string,
+  description: string,
+): Promise<SaveTarget | null> {
+  const w = window as unknown as PickerWindow;
+  const android = w.NotiumAndroid;
+  if (android?.saveDocument) {
+    return {
+      write: (blob) => saveWithAndroid(android as Required<AndroidSaveBridge>, filename, blob),
+    };
+  }
+  const asDownload: SaveTarget = { write: async (blob) => download(filename, blob) };
+  if (typeof w.showSaveFilePicker !== "function" || activationExpired()) return asDownload;
+  const ext = filename.split(".").pop() ?? "";
+  let handle: Awaited<ReturnType<SavePicker>>;
+  try {
+    handle = await w.showSaveFilePicker({
+      suggestedName: filename,
+      types: [{ description, accept: { [mime]: [`.${ext}`] } }],
+    });
+  } catch (e) {
+    const name = (e as Error).name;
+    if (name === "AbortError") return null;
+    // "Must be handling a user gesture to show a file picker."
+    if (name === "SecurityError" || name === "NotAllowedError") return asDownload;
+    throw e;
+  }
+  return {
+    write: async (blob) => {
+      const out = await handle.createWritable();
+      await out.write(blob);
+      await out.close();
+      return "saved";
+    },
+  };
+}
+
+/** Picks where to save and writes `blob` there. Use when `blob` is already at hand. */
+export async function saveExportedFile(
+  filename: string,
+  blob: Blob,
+  description: string,
+): Promise<SaveOutcome> {
+  const target = await pickSaveTarget(filename, blob.type, description);
+  return target ? target.write(blob) : "cancelled";
 }

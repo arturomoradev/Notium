@@ -1,11 +1,21 @@
 // Due dates and reminders of Markdown tasks, stored in the task line itself so they travel with
 // the note through sync, other apps and plain text editors:
 //
-//   - [ ] Pay rent 📅 2026-12-10 14:30 ⏰ 2026-12-10 09:00
+//   - [ ] Pay rent 🔁 every month 📅 2026-12-10 14:30 ⏰ 2026-12-10 09:00
 //
-// `📅 date [time]` is the due date (the Obsidian Tasks signifier, with an optional time) and
-// `⏰ date time` the reminder (the obsidian-reminder emoji format). Any other Markdown viewer
-// just shows the emoji and the dates as text. Pure module: no DOM, tested in tools/tasks.test.mjs.
+// `📅 date [time]` is the due date (the Obsidian Tasks signifier, with an optional time),
+// `⏰ date time` the reminder (the obsidian-reminder emoji format), `🔁 rule` the repetition and
+// `✅ date` the day a repeating task was completed (both Obsidian Tasks, see recurrence.ts). Any
+// other Markdown viewer just shows the emoji and the dates as text. Pure module: no DOM, tested
+// in tools/tasks.test.mjs.
+
+import {
+  addDays,
+  daysBetween,
+  formatRecurrence,
+  nextOccurrence,
+  parseRecurrence,
+} from "./recurrence.ts";
 
 export interface TaskMeta {
   /** Due date, `YYYY-MM-DD`. */
@@ -14,10 +24,12 @@ export interface TaskMeta {
   dueTime: string | null;
   /** Reminder, `YYYY-MM-DD HH:mm` in local time. */
   remind: string | null;
+  /** Repetition rule as written (`every week when done`), or null. */
+  repeat: string | null;
 }
 
 export interface MetaToken {
-  kind: "due" | "remind";
+  kind: "due" | "remind" | "repeat" | "done";
   /** Offsets in the line text; the token starts at its emoji. */
   from: number;
   to: number;
@@ -33,14 +45,20 @@ export interface ParsedTask {
   /** Task text without the date tokens, single spaced. */
   text: string;
   meta: TaskMeta;
+  /** `✅ date` of a completed repeating task, or null. */
+  done: string | null;
   tokens: MetaToken[];
 }
 
-export const EMPTY_META: TaskMeta = { due: null, dueTime: null, remind: null };
+export const EMPTY_META: TaskMeta = { due: null, dueTime: null, remind: null, repeat: null };
 
 const TASK_RE = /^(\s*)[-*+] \[([ xX])\][ \t]+/;
 const DUE_RE = /📅️?[ \t]*(\d{4}-\d{2}-\d{2})(?:[ \t]+(\d{1,2}:\d{2})(?![\d:]))?/gu;
 const REMIND_RE = /⏰️?[ \t]*(\d{4}-\d{2}-\d{2})(?:[ \t]+(\d{1,2}:\d{2})(?![\d:]))?/gu;
+const DONE_RE = /✅️?[ \t]*(\d{4}-\d{2}-\d{2})/gu;
+const REPEAT_RE = /🔁️?[ \t]*/gu;
+/** Words a rule can be made of; it stops at the next emoji (another signifier) or line end. */
+const RULE_WORDS_RE = /^[A-Za-z0-9, ]+/;
 /** A reminder written with a date only fires at this time. */
 export const DEFAULT_REMIND_TIME = "09:00";
 
@@ -70,6 +88,39 @@ export function parseTaskLine(line: string): ParsedTask | null {
   const meta: TaskMeta = { ...EMPTY_META };
   const tokens: MetaToken[] = [];
   const body = line.slice(prefixLen);
+  let done: string | null = null;
+  // `🔁 every week pan`: the rule is the longest run of words after the emoji that parses, so
+  // text the user wrote after it stays text.
+  REPEAT_RE.lastIndex = 0;
+  let r: RegExpExecArray | null;
+  while ((r = REPEAT_RE.exec(body))) {
+    const after = body.slice(r.index + r[0].length);
+    const words = (RULE_WORDS_RE.exec(after)?.[0] ?? "").split(" ");
+    for (let n = words.length; n > 0; n--) {
+      const cand = words
+        .slice(0, n)
+        .join(" ")
+        .replace(/[ ,]+$/, "");
+      const rule = cand ? parseRecurrence(cand) : null;
+      if (!rule) continue;
+      if (meta.repeat === null) meta.repeat = formatRecurrence(rule);
+      const from = prefixLen + r.index;
+      tokens.push({ kind: "repeat", from, to: from + r[0].length + cand.length });
+      REPEAT_RE.lastIndex = r.index + r[0].length + cand.length;
+      break;
+    }
+  }
+  DONE_RE.lastIndex = 0;
+  let dn: RegExpExecArray | null;
+  while ((dn = DONE_RE.exec(body))) {
+    if (!validDate(dn[1])) continue;
+    done ??= dn[1];
+    tokens.push({
+      kind: "done",
+      from: prefixLen + dn.index,
+      to: prefixLen + dn.index + dn[0].length,
+    });
+  }
   for (const [re, kind] of [
     [DUE_RE, "due"],
     [REMIND_RE, "remind"],
@@ -104,20 +155,26 @@ export function parseTaskLine(line: string): ParsedTask | null {
     checkOffset: m[1].length + 3,
     text: text.replace(/\s+/g, " ").trim(),
     meta,
+    done,
     tokens,
   };
 }
 
 /** The tokens for `meta`, as written at the end of the line (empty when there is nothing). */
-export function formatMeta(meta: TaskMeta): string {
+export function formatMeta(meta: TaskMeta, done: string | null = null): string {
   const parts: string[] = [];
+  if (meta.repeat) parts.push(`🔁 ${meta.repeat}`);
   if (meta.due) parts.push(`📅 ${meta.due}${meta.dueTime ? ` ${meta.dueTime}` : ""}`);
   if (meta.remind) parts.push(`⏰ ${meta.remind}`);
+  if (done) parts.push(`✅ ${done}`);
   return parts.join(" ");
 }
 
-/** Replaces the line's due date and reminder; other text stays as written. */
-export function setTaskMeta(line: string, meta: TaskMeta): string {
+/**
+ * Replaces the line's due date, reminder and repetition; other text stays as written. The
+ * completion date stays unless `done` is given (null removes it).
+ */
+export function setTaskMeta(line: string, meta: TaskMeta, done?: string | null): string {
   const p = parseTaskLine(line);
   if (!p) return line;
   let out = "";
@@ -129,7 +186,7 @@ export function setTaskMeta(line: string, meta: TaskMeta): string {
   }
   out += line.slice(at);
   out = out.replace(/[ \t]+$/, "");
-  const tail = formatMeta(meta);
+  const tail = formatMeta(meta, done === undefined ? p.done : done);
   return tail ? `${out} ${tail}` : out;
 }
 
@@ -139,6 +196,46 @@ export function setTaskChecked(line: string, checked: boolean): string {
   if (!p) return line;
   const at = p.checkOffset;
   return line.slice(0, at) + (checked ? "x" : " ") + line.slice(at + 1);
+}
+
+/**
+ * The next repetition of a repeating task, as its meta: the due date moves to the rule's next
+ * date, counted from the due date (or, with `when done` or no due date, from `today`), and the
+ * reminder keeps its distance to the due date. Null when the task does not repeat.
+ */
+export function nextRepeatMeta(meta: TaskMeta, today: string): TaskMeta | null {
+  const rule = meta.repeat ? parseRecurrence(meta.repeat) : null;
+  if (!rule) return null;
+  const remindDate = meta.remind?.split(" ")[0] ?? null;
+  const remindTime = meta.remind?.split(" ")[1] ?? null;
+  // A task with only a reminder repeats around the reminder's day.
+  const ref = meta.due ?? remindDate ?? today;
+  const next = nextOccurrence(rule, rule.whenDone ? today : ref);
+  const shift = daysBetween(ref, next);
+  return {
+    ...meta,
+    due: meta.due || !remindDate ? next : null,
+    remind: remindDate ? `${addDays(remindDate, shift)} ${remindTime}` : null,
+  };
+}
+
+/**
+ * Ticks or unticks a task the way the checkbox does. Ticking a repeating task returns two lines
+ * (`\n` separated): its next repetition, unticked, above the completed one, stamped `✅ today`.
+ * Unticking removes that stamp.
+ */
+export function toggleTaskLine(line: string, checked: boolean, today: string): string {
+  const p = parseTaskLine(line);
+  if (!p) return line;
+  if (!checked) {
+    const out = setTaskChecked(line, false);
+    return p.done ? setTaskMeta(out, p.meta, null) : out;
+  }
+  const next = p.checked ? null : nextRepeatMeta(p.meta, today);
+  if (!next) return setTaskChecked(line, true);
+  const upcoming = setTaskMeta(setTaskChecked(line, false), next, null);
+  const completed = setTaskMeta(setTaskChecked(line, true), p.meta, today);
+  return `${upcoming}\n${completed}`;
 }
 
 export interface ExtractedTask extends ParsedTask {

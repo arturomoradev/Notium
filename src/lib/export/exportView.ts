@@ -20,7 +20,7 @@ import { call } from "../ipc/commands";
 import { t } from "../i18n";
 import { exportNoteAsMarkdown } from "./exportNote";
 import { exportFileName } from "./portableMarkdown";
-import { saveExportedFile } from "./saveFile";
+import { pickSaveTarget, type SaveTarget } from "./saveFile";
 import { printAccentVars } from "./printColors";
 import { editorColorsStore } from "../stores/editorColors.svelte";
 
@@ -150,15 +150,13 @@ function sliceOffsets(page: HTMLElement, maxCss: number): number[] {
   return cuts;
 }
 
-async function savePageAsJpg(page: HTMLElement, title: string): Promise<void> {
-  const { domToBlob } = await import("modern-screenshot");
-  // The copy keeps attributes, not live state: mark ticked task boxes so they stay ticked.
-  for (const box of page.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) {
-    box.toggleAttribute("checked", box.checked);
-  }
-  const background =
-    getComputedStyle(page).backgroundColor ||
-    getComputedStyle(document.documentElement).getPropertyValue("--bg");
+interface JpgPlan {
+  scale: number;
+  cuts: number[];
+}
+
+/** Measures the preview and decides the JPG scale and where to cut a long note. Synchronous. */
+function planJpg(page: HTMLElement): JpgPlan {
   const width = page.offsetWidth;
   const height = page.scrollHeight;
   // Canvas limits: 16 384 px per side is safe everywhere; phones run out of memory sooner.
@@ -167,11 +165,36 @@ async function savePageAsJpg(page: HTMLElement, title: string): Promise<void> {
   const scale = Math.max(1, Math.min(2, Math.sqrt(maxArea / (width * height)), maxSide / height));
   const sliceCss = Math.floor(Math.min(maxSide, maxArea / (width * scale)) / scale);
   const cuts = height <= sliceCss ? [0] : sliceOffsets(page, sliceCss);
+  return { scale, cuts };
+}
+
+function jpgFileName(title: string, index: number, count: number): string {
+  return exportFileName(title + (count > 1 ? ` (${index + 1}-${count})` : ""), "jpg");
+}
+
+const JPG_MIME = "image/jpeg";
+
+/**
+ * Saves the preview as JPG. The picker for the first file must open before the slow
+ * rendering, inside the click (browsers refuse it once the click's activation expires);
+ * later slices of a very long note fall back to plain downloads on the web.
+ */
+async function savePageAsJpg(page: HTMLElement, title: string, plan: JpgPlan, first: SaveTarget) {
+  const { domToBlob } = await import("modern-screenshot");
+  // The copy keeps attributes, not live state: mark ticked task boxes so they stay ticked.
+  for (const box of page.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) {
+    box.toggleAttribute("checked", box.checked);
+  }
+  const background =
+    getComputedStyle(page).backgroundColor ||
+    getComputedStyle(document.documentElement).getPropertyValue("--bg");
+  const height = page.scrollHeight;
+  const { scale, cuts } = plan;
   for (let i = 0; i < cuts.length; i++) {
     const from = cuts[i];
     const to = i + 1 < cuts.length ? cuts[i + 1] : height;
     const blob = await domToBlob(page, {
-      type: "image/jpeg",
+      type: JPG_MIME,
       quality: 0.92,
       scale,
       backgroundColor: background,
@@ -183,13 +206,15 @@ async function savePageAsJpg(page: HTMLElement, title: string): Promise<void> {
         ...(from > 0 ? { marginTop: `-${from}px` } : {}),
       },
     });
-    const suffix = cuts.length > 1 ? ` (${i + 1}-${cuts.length})` : "";
-    const outcome = await saveExportedFile(
-      exportFileName(title + suffix, "jpg"),
-      blob,
-      t("export.jpg.fileType"),
-    );
-    if (outcome === "cancelled") return;
+    const target =
+      i === 0
+        ? first
+        : await pickSaveTarget(
+            jpgFileName(title, i, cuts.length),
+            JPG_MIME,
+            t("export.jpg.fileType"),
+          );
+    if (!target || (await target.write(blob)) === "cancelled") return;
   }
 }
 
@@ -269,13 +294,13 @@ export async function openNoteExport(noteId: string): Promise<void> {
     status.classList.toggle("is-visible", msg !== "");
   };
 
+  // `job` starts synchronously, still inside the click, so it can open a "Save as" picker.
   const run = async (label: string, job: () => Promise<void>) => {
     if (busy) return;
     busy = true;
     overlay.classList.add("is-busy");
     setStatus(label);
     try {
-      await rendered?.ready;
       await job();
       setStatus("");
     } catch (e) {
@@ -301,12 +326,13 @@ export async function openNoteExport(noteId: string): Promise<void> {
 
   const mdBtn = button("MD", "download", () =>
     run(t("export.saving"), async () => {
-      await exportNoteAsMarkdown(noteId);
+      await exportNoteAsMarkdown(note.title, content);
     }),
   );
   mdBtn.title = t("export.md");
   const pdfBtn = button("PDF", "download", () =>
     run(t("export.pdf.preparing"), async () => {
+      await rendered?.ready;
       // White paper. From the dark preview, print the light theme (dark body text) with the
       // dark theme's own editor colours for headings, bold, links… darkened until they read
       // on white. The preview shows exactly that and stays so (WebView2 may lay it out again).
@@ -326,7 +352,17 @@ export async function openNoteExport(noteId: string): Promise<void> {
   pdfBtn.title = t("export.pdf");
   const jpgBtn = button("JPG", "download", () =>
     run(t("export.jpg.preparing"), async () => {
-      if (rendered) await savePageAsJpg(rendered.page, note.title);
+      // The preview is usually laid out by now; then the picker opens within the click.
+      const ready = rendered;
+      if (!ready) return;
+      await ready.ready;
+      const plan = planJpg(ready.page);
+      const first = await pickSaveTarget(
+        jpgFileName(note.title, 0, plan.cuts.length),
+        JPG_MIME,
+        t("export.jpg.fileType"),
+      );
+      if (first) await savePageAsJpg(ready.page, note.title, plan, first);
     }),
   );
   jpgBtn.title = t("export.jpg");

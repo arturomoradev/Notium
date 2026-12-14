@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vault-is-vault"
+description = "Enables the vault_is_vault command without any pre-configured scope."
+commands.allow = ["vault_is_vault"]
+
+[[permission]]
+identifier = "deny-vault-is-vault"
+description = "Denies the vault_is_vault command without any pre-configured scope."
+commands.deny = ["vault_is_vault"]

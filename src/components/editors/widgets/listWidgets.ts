@@ -8,8 +8,11 @@ import {
   moveTaskBlock,
   parseTaskLine,
   setTaskMeta,
+  toDateStr,
+  toggleTaskLine,
   type TaskMeta,
 } from "../../../lib/tasks/taskMeta";
+import { describeRecurrence, parseRecurrence } from "../../../lib/tasks/recurrence";
 import { taskSheet } from "../../../lib/tasks/taskSheet.svelte";
 import { longPressDrag } from "../../../lib/tasks/longPressDrag";
 
@@ -34,12 +37,30 @@ export class CheckboxWidget extends WidgetType {
       e.stopPropagation();
     });
     box.addEventListener("change", () => {
+      // Through toggleTaskLine: ticking a repeating task also adds its next repetition above.
+      const line = view.state.doc.lineAt(this.checkPos);
+      const next = toggleTaskLine(line.text, box.checked, toDateStr(new Date()));
+      // The document decides how the box looks: a repeating task stays unticked on this line
+      // (its next repetition takes it) and CodeMirror keeps this same widget there.
+      box.checked = this.checked;
+      if (next === line.text) return;
+      // Only the part that changed, so the caret and the line's other marks stay put.
+      let a = 0;
+      while (a < line.text.length && a < next.length && line.text[a] === next[a]) a++;
+      let b = 0;
+      while (
+        b < line.text.length - a &&
+        b < next.length - a &&
+        line.text[line.text.length - 1 - b] === next[next.length - 1 - b]
+      )
+        b++;
       view.dispatch({
         changes: {
-          from: this.checkPos,
-          to: this.checkPos + 1,
-          insert: box.checked ? "x" : " ",
+          from: line.from + a,
+          to: line.to - b,
+          insert: next.slice(a, next.length - b),
         },
+        userEvent: "input.task",
       });
     });
     return box;
@@ -205,12 +226,13 @@ function attachEditorDrag(btn: HTMLElement, view: EditorView): void {
   (btn as HTMLElement & { _dragOff?: () => void })._dragOff = off;
 }
 
-/** A `📅 …` or `⏰ …` token shown as a small chip; tapping it opens the same sheet. */
+/** A `📅`, `⏰`, `🔁` or `✅` token shown as a small chip; tapping it opens the same sheet. */
 export class TaskMetaChipWidget extends WidgetType {
   constructor(
-    private readonly kind: "due" | "remind",
+    private readonly kind: "due" | "remind" | "repeat" | "done",
     private readonly meta: TaskMeta,
     private readonly checked: boolean,
+    private readonly done: string | null = null,
   ) {
     super();
   }
@@ -220,7 +242,9 @@ export class TaskMetaChipWidget extends WidgetType {
       other.checked === this.checked &&
       other.meta.due === this.meta.due &&
       other.meta.dueTime === this.meta.dueTime &&
-      other.meta.remind === this.meta.remind
+      other.meta.remind === this.meta.remind &&
+      other.meta.repeat === this.meta.repeat &&
+      other.done === this.done
     );
   }
   toDOM(view: EditorView): HTMLElement {
@@ -242,8 +266,16 @@ export class TaskMetaChipWidget extends WidgetType {
       const [d, time] = this.meta.remind.split(" ");
       label = this.meta.due === d ? time : `${formatShortDate(d, lang, words)} ${time}`;
       chip.title = t("tasks.reminder");
+    } else if (this.kind === "repeat" && this.meta.repeat) {
+      const rule = parseRecurrence(this.meta.repeat);
+      label = rule ? describeRecurrence(rule, lang) : this.meta.repeat;
+      chip.title = t("tasks.repeat");
+    } else if (this.kind === "done" && this.done) {
+      label = formatShortDate(this.done, lang, words);
+      chip.title = t("tasks.completed");
     }
-    chip.innerHTML = svgIcon(this.kind === "due" ? "calendar" : "alarm", 14);
+    const icon = { due: "calendar", remind: "alarm", repeat: "repeat", done: "check" }[this.kind];
+    chip.innerHTML = svgIcon(icon, 14);
     const text = document.createElement("span");
     text.textContent = label;
     chip.append(text);

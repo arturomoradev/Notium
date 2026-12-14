@@ -1,6 +1,6 @@
 {
   "name": "notium",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "description": "Notium local-first Markdown note app",
   "type": "module",
   "scripts": {
@@ -10,8 +10,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "verify": "npm run check && npm run lint && npm run test:markdown && npm run test:calc && npm run test:tasks && npm run test:export && npm run build",
+    "verify": "npm run check && npm run lint && npm run test:markdown && npm run test:calc && npm run test:tasks && npm run test:graph && npm run test:export && npm run build",
     "test:markdown": "node --import ./tools/ts-test-register.mjs --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/markdown-formatting.test.mjs",
+    "test:graph": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/graph-layout.test.mjs",
     "test:tasks": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/tasks.test.mjs",
     "test:export": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/note-export.test.mjs",
     "test:calc": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/latex-calc.test.mjs tools/sci-calc.test.mjs tools/table-calc.test.mjs",
@@ -21,11 +22,14 @@
     "check:web": "npm run build:wasm && svelte-check --tsconfig ./src/web/tsconfig.json",
     "test:web": "npm run build:wasm && node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/web-*.test.mjs",
     "test:server": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/sync-server.test.mjs",
+    "test:mcp": "npm run build:wasm && npm --prefix server/notium-mcp ci --no-audit --no-fund && node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/mcp-server.test.mjs",
     "tauri": "tauri",
     "build:installer": "tauri build --config src-tauri/tauri.installer.conf.json",
     "cloud:login": "cd server/cloudflare-sync && npx wrangler login",
     "cloud:setup": "cd server/cloudflare-sync && npx wrangler d1 create notium-db",
     "cloud:deploy": "cd server/cloudflare-sync && npx wrangler deploy",
+    "cloud:setup:mcp": "cd server/notium-mcp && npm ci --no-audit --no-fund && npx wrangler d1 create notium-mcp-db",
+    "cloud:deploy:mcp": "npm run build:wasm && cd server/notium-mcp && npm ci --no-audit --no-fund && npx wrangler deploy",
     "cloud:deploy:web": "npm run build:web && cd server/cloudflare-sync && npx wrangler deploy --config ../notium-web/wrangler.jsonc"
   },
   "license": "UNLICENSED",

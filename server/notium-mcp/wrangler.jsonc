@@ -1,0 +1,44 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Notium MCP: remote MCP server for Claude's custom connectors (and any other
+  // MCP client). Public endpoint protected by its own Bearer token (MCP_TOKEN);
+  // it cannot sit behind Cloudflare Access because Claude calls it from
+  // Anthropic's cloud. See docs/CLAUDE_MCP.md.
+  "name": "notium-mcp",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Keep the search index current between conversations.
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    // "false" removes every write tool.
+    "MCP_WRITE": "true",
+    // Notes with these tags never reach Claude (comma-separated, without #).
+    "MCP_DENY_TAGS": "noia",
+    // Folders Claude never sees (comma-separated, relative to the vault).
+    "MCP_DENY_FOLDERS": "",
+    // Where new notes go when Claude names no folder.
+    "MCP_DEFAULT_FOLDER": "Claude",
+    "MCP_DEVICE_ID": "dev_claude",
+  },
+  "d1_databases": [
+    // The sync journal: only read here; writes go through notium-sync.
+    {
+      "binding": "DB",
+      "database_name": "notium-db",
+      "database_id": "<your-d1-database-id>",
+    },
+    // This Worker's own copy of the notes and search index (npm run cloud:setup:mcp).
+    {
+      "binding": "MCP_DB",
+      "database_name": "notium-mcp-db",
+      "database_id": "<your-d1-database-id>",
+    },
+  ],
+  // Notes over 1.9 MB live in R2 (note/<vault>/<note>/<hash>).
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "notium-attachments" }],
+  // Writes are ordinary sync ops pushed to notium-sync (internal, needs SYNC_TOKEN).
+  "services": [{ "binding": "SYNC", "service": "notium-sync" }],
+  // Secrets (never in this file): MCP_TOKEN, SYNC_TOKEN, optional MCP_TOKEN_READONLY.
+}

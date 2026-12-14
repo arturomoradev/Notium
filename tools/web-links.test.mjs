@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { initCore } from "../src/web/core.ts";
 import {
   backlinks,
+  graph,
   linkReferences,
   outlinks,
   repairLinks,
@@ -43,6 +44,13 @@ test("outlinks mark resolved notes and synced attachments", () => {
   const att = out.find((o) => o.is_attachment);
   assert.equal(wiki.target_id, "a");
   assert.equal(att.is_resolved, true);
+});
+
+test("graph keeps orphans and one edge per resolved note link", () => {
+  const self = note("d", "Solo", "Me cito: [[Solo]] y [[Nadie]]\n");
+  const g = graph([...notes, self], pathOf);
+  assert.deepEqual(g.nodes.map((n) => n.id).sort(), ["a", "b", "c", "d"]);
+  assert.deepEqual(g.edges, [["b", "a"]]);
 });
 
 test("unlinked mentions exclude linking notes and the note itself", () => {

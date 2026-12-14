@@ -1,0 +1,22 @@
+{
+  "name": "notium-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Notium MCP server (Cloudflare Worker): lets Claude and other MCP clients read and edit the synced vault",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261031.1",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.156.0"
+  }
+}

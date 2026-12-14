@@ -18,7 +18,10 @@ export interface NoteTasks {
 /** How the open note's editor is reached, so edits to it go through the editor (and its save). */
 export interface ActiveEditorBridge {
   noteId(): string | null;
-  /** Replaces line `index` (expected to read `raw`) with `transform(raw)`; false if not found. */
+  /**
+   * Replaces line `index` (expected to read `raw`) with `transform(raw)`, which may hold several
+   * `\n` separated lines; false if not found.
+   */
   editLine(index: number, raw: string, transform: (line: string) => string): boolean;
   /** The editor's current text. */
   content(): string;
@@ -147,7 +150,8 @@ class VaultTasksStore {
       this.setFromContent(note.note, note.content);
       throw new Error("task-moved");
     }
-    lines[at] = transform(lines[at]);
+    // A transform may return more than one line (a repeating task adds its next repetition).
+    lines[at] = transform(lines[at]).split("\n").join(nl);
     const content = lines.join(nl);
     const saved = await call("note_save", { noteId, content, baseRev: note.rev });
     this.setFromContent(saved.note, content);

@@ -15,7 +15,10 @@ use crate::extract::EditorKind;
 use crate::frontmatter;
 use crate::hash;
 
+/// Notes folder as the app names it (index, sync ops, UI), whatever the layout on disk.
 pub const NOTES_MD: &str = "notes/markdown";
+/// Notes folder on disk in the flat layout.
+pub const NOTES_DIR: &str = "notes";
 pub const ATTACHMENTS: &str = "attachments";
 pub const APP_DIR: &str = ".app";
 pub const INDEX_DB: &str = "index.db";
@@ -160,23 +163,138 @@ thread_local! {
     pub(crate) static SCAN_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// A local filesystem vault.
+/// A local filesystem vault: the user's files under `root` and the app's own
+/// state (index, sync journal, settings, trash) under `state`.
 #[derive(Clone, Debug)]
 pub struct LocalVault {
     pub root: PathBuf,
+    /// Where the app state lives: `<root>/.app` for a self-contained vault, or
+    /// a folder in the app's private storage so the vault folder holds only
+    /// notes and attachments.
+    pub state: PathBuf,
+    /// Notes sit directly in `<root>/notes` instead of `<root>/notes/markdown`.
+    /// Paths inside the app (index, sync, UI) keep the `notes/markdown/` form
+    /// either way; only the place on disk changes (see [`Self::abs`]).
+    pub flat_notes: bool,
 }
 
 impl LocalVault {
+    /// A self-contained vault, with its state in `<root>/.app` and the original
+    /// `notes/markdown` layout on disk.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        LocalVault { root: root.into() }
+        let root = root.into();
+        let state = root.join(APP_DIR);
+        LocalVault {
+            root,
+            state,
+            flat_notes: false,
+        }
+    }
+
+    /// A vault whose state lives outside its folder and whose notes sit
+    /// directly in `<root>/notes`.
+    pub fn with_state(root: impl Into<PathBuf>, state: impl Into<PathBuf>) -> Self {
+        LocalVault {
+            root: root.into(),
+            state: state.into(),
+            flat_notes: true,
+        }
+    }
+
+    /// Absolute path on disk of the vault path `rel` (`notes/markdown/A.md`,
+    /// `attachments/x.png`).
+    pub fn abs(&self, rel: impl AsRef<str>) -> PathBuf {
+        self.root.join(self.disk_rel(rel.as_ref()))
+    }
+
+    /// Where the vault path `rel` lives relative to the root on disk.
+    pub fn disk_rel(&self, rel: &str) -> String {
+        if !self.flat_notes {
+            return rel.to_string();
+        }
+        let norm = rel.replace('\\', "/");
+        if norm == NOTES_MD {
+            NOTES_DIR.to_string()
+        } else if let Some(rest) = norm.strip_prefix(&format!("{NOTES_MD}/")) {
+            format!("{NOTES_DIR}/{rest}")
+        } else {
+            norm
+        }
+    }
+
+    /// The vault path of a path relative to the root on disk (inverse of
+    /// [`Self::disk_rel`]); used for paths reported by the file watcher.
+    pub fn logical_from_disk(&self, disk_rel: &str) -> String {
+        let norm = disk_rel.replace('\\', "/");
+        if !self.flat_notes {
+            return norm;
+        }
+        if norm == NOTES_DIR {
+            NOTES_MD.to_string()
+        } else if let Some(rest) = norm.strip_prefix(&format!("{NOTES_DIR}/")) {
+            format!("{NOTES_MD}/{rest}")
+        } else {
+            norm
+        }
+    }
+
+    /// The vault path of the absolute path `abs`.
+    pub fn logical(&self, abs: &Path) -> String {
+        self.logical_from_disk(&rel_path(&self.root, abs))
+    }
+
+    /// Move a vault from the old `notes/markdown` layout to the flat one: the
+    /// contents of `notes/markdown` go up into `notes`. Only when `notes`
+    /// holds nothing but `markdown` (a user folder named "markdown" next to
+    /// other notes is left alone). Returns whether anything moved.
+    pub fn flatten_legacy_notes(&self) -> io::Result<bool> {
+        let notes = self.root.join(NOTES_DIR);
+        let legacy = self.root.join(NOTES_MD);
+        if !self.flat_notes {
+            return Ok(false);
+        }
+        // Finish a flattening that was cut short (crash, power loss).
+        if notes.is_dir() {
+            for e in fs::read_dir(&notes)?.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with(".markdown-") && e.path().is_dir() {
+                    for inner in fs::read_dir(e.path())?.flatten() {
+                        let to = notes.join(inner.file_name());
+                        if !to.exists() {
+                            fs::rename(inner.path(), to)?;
+                        }
+                    }
+                    let _ = fs::remove_dir(e.path());
+                }
+            }
+        }
+        if !legacy.is_dir() {
+            return Ok(false);
+        }
+        let others = fs::read_dir(&notes)?
+            .flatten()
+            .any(|e| e.file_name() != "markdown");
+        if others {
+            return Ok(false);
+        }
+        // Rename `markdown` aside first, so an inner folder also called
+        // "markdown" can move up without clashing.
+        let aside = notes.join(format!(".markdown-{}", uuid::Uuid::now_v7().simple()));
+        fs::rename(&legacy, &aside)?;
+        for entry in fs::read_dir(&aside)? {
+            let entry = entry?;
+            fs::rename(entry.path(), notes.join(entry.file_name()))?;
+        }
+        fs::remove_dir(&aside)?;
+        Ok(true)
     }
 
     /// Create the canonical directory structure + default settings if absent.
     pub fn init(&self) -> io::Result<()> {
         for dir in [NOTES_MD, ATTACHMENTS] {
-            fs::create_dir_all(self.root.join(dir))?;
+            fs::create_dir_all(self.abs(dir))?;
         }
-        let app = self.root.join(APP_DIR);
+        let app = self.app_dir();
         fs::create_dir_all(app.join(TRASH))?;
         let settings = app.join(SETTINGS);
         if !settings.exists() {
@@ -187,7 +305,7 @@ impl LocalVault {
     }
 
     pub fn app_dir(&self) -> PathBuf {
-        self.root.join(APP_DIR)
+        self.state.clone()
     }
 
     pub fn index_db_path(&self) -> PathBuf {
@@ -199,28 +317,28 @@ impl LocalVault {
     }
 
     pub fn read(&self, rel_path: &str) -> io::Result<Vec<u8>> {
-        fs::read(self.root.join(rel_path))
+        fs::read(self.abs(rel_path))
     }
 
     pub fn exists(&self, rel_path: &str) -> bool {
-        self.root.join(rel_path).exists()
+        self.abs(rel_path).exists()
     }
 
     /// Atomically write bytes to a vault-relative path (temp file + rename).
     pub fn write_atomic(&self, rel_path: &str, bytes: &[u8]) -> io::Result<()> {
-        atomic_write(&self.root.join(rel_path), bytes)
+        atomic_write(&self.abs(rel_path), bytes)
     }
 
     /// Like [`Self::write_atomic`] but without the per-file fsync. Only for bulk
     /// maintenance passes (e.g. identity injection across a whole vault during a
     /// rebuild), where thousands of fsyncs would dominate the run time.
     pub fn write_atomic_bulk(&self, rel_path: &str, bytes: &[u8]) -> io::Result<()> {
-        atomic_write_with(&self.root.join(rel_path), bytes, false)
+        atomic_write_with(&self.abs(rel_path), bytes, false)
     }
 
     /// Move a file into `.app/trash/`, returning the trash path.
     pub fn delete_to_trash(&self, rel_path: &str) -> io::Result<PathBuf> {
-        let src = self.root.join(rel_path);
+        let src = self.abs(rel_path);
         let encoded_rel = encode_trash_rel_path(rel_path);
         let trash_dir = self.app_dir().join(TRASH);
         fs::create_dir_all(&trash_dir)?;
@@ -229,7 +347,7 @@ impl LocalVault {
             "{ts}_{}-{encoded_rel}",
             uuid::Uuid::now_v7().simple()
         ));
-        fs::rename(&src, &dest)?;
+        move_file(&src, &dest)?;
         Ok(dest)
     }
 
@@ -362,11 +480,11 @@ impl LocalVault {
             format!("{NOTES_MD}/{clean_folder}")
         };
         let rel = self.dedup_path(&target_dir, &title, "md");
-        let dst = self.root.join(&rel);
+        let dst = self.abs(&rel);
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::rename(&src, &dst)?;
+        move_file(&src, &dst)?;
         Ok((rel, note_id))
     }
 
@@ -403,7 +521,7 @@ impl LocalVault {
 
     /// Remove a file entirely (no trash).
     pub fn remove_file(&self, rel_path: &str) -> io::Result<()> {
-        let p = self.root.join(rel_path);
+        let p = self.abs(rel_path);
         if p.exists() {
             fs::remove_file(p)?;
         }
@@ -429,8 +547,8 @@ impl LocalVault {
     /// Metadata-only scan of the notes (no file contents are read).
     pub fn scan_note_meta(&self) -> io::Result<Vec<(FileMeta, EditorKind)>> {
         let mut out = Vec::new();
-        for path in walk_files(&self.root.join(NOTES_MD))? {
-            let rel = rel_path(&self.root, &path);
+        for path in walk_files(&self.abs(NOTES_MD))? {
+            let rel = self.logical(&path);
             if let Some(editor) = crate::extract::editor_from_path(&rel) {
                 out.push((file_meta(rel, &path)?, editor));
             }
@@ -440,9 +558,9 @@ impl LocalVault {
 
     /// Metadata-only scan of the attachments (no file contents are read).
     pub fn scan_attachment_meta(&self) -> io::Result<Vec<FileMeta>> {
-        walk_files(&self.root.join(ATTACHMENTS))?
+        walk_files(&self.abs(ATTACHMENTS))?
             .into_iter()
-            .map(|path| file_meta(rel_path(&self.root, &path), &path))
+            .map(|path| file_meta(self.logical(&path), &path))
             .collect()
     }
 
@@ -472,7 +590,7 @@ impl LocalVault {
     fn read_counted(&self, rel_path: &str) -> io::Result<Vec<u8>> {
         #[cfg(test)]
         SCAN_READS.with(|c| c.set(c.get() + 1));
-        fs::read(self.root.join(rel_path))
+        fs::read(self.abs(rel_path))
     }
 
     pub fn read_settings(&self) -> io::Result<VaultSettings> {
@@ -493,6 +611,26 @@ impl LocalVault {
 
 /// Atomically and durably write a file: write a temp sibling, fsync it, then
 /// rename over the target.
+/// Rename `src` to `dst`, or copy and delete when they are on different
+/// drives (the trash lives in the app's storage, the notes may not).
+pub fn move_file(src: &Path, dst: &Path) -> io::Result<()> {
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    if !src.is_file() {
+        // Report the real error (missing source, etc.).
+        return fs::rename(src, dst);
+    }
+    fs::copy(src, dst)?;
+    // Windows needs write access to flush a file.
+    fs::OpenOptions::new().write(true).open(dst)?.sync_all()?;
+    if let Err(e) = fs::remove_file(src) {
+        let _ = fs::remove_file(dst);
+        return Err(e);
+    }
+    Ok(())
+}
+
 pub fn atomic_write(abs: &Path, bytes: &[u8]) -> io::Result<()> {
     atomic_write_with(abs, bytes, true)
 }
@@ -679,7 +817,7 @@ impl LocalVault {
             folder
         };
         let rel = format!("{NOTES_MD}/{folder}");
-        fs::create_dir_all(self.root.join(&rel))?;
+        fs::create_dir_all(self.abs(&rel))?;
         Ok(rel)
     }
 
@@ -694,7 +832,7 @@ impl LocalVault {
                 "cannot rename root folder",
             ));
         }
-        let src_dir = self.root.join(NOTES_MD).join(&old_clean);
+        let src_dir = self.abs(NOTES_MD).join(&old_clean);
         if !src_dir.exists() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "folder not found"));
         }
@@ -727,7 +865,7 @@ impl LocalVault {
             ));
         }
 
-        let dst_dir = self.root.join(NOTES_MD).join(&new_clean);
+        let dst_dir = self.abs(NOTES_MD).join(&new_clean);
         if dst_dir.exists() {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
@@ -757,7 +895,7 @@ impl LocalVault {
                 "cannot delete root folder",
             ));
         }
-        let target_dir = self.root.join(NOTES_MD).join(&clean);
+        let target_dir = self.abs(NOTES_MD).join(&clean);
         if !target_dir.exists() {
             return Err(io::Error::new(io::ErrorKind::NotFound, "folder not found"));
         }
@@ -769,7 +907,7 @@ impl LocalVault {
         let files = walk_files(&target_dir)?;
         let mut affected = Vec::new();
         for abs_file in files {
-            let rel = rel_path(&self.root, &abs_file);
+            let rel = self.logical(&abs_file);
             if keep_content {
                 let moved = self.move_note(&rel, &parent_folder)?;
                 affected.push(moved);
@@ -794,8 +932,8 @@ impl LocalVault {
             .unwrap_or_default();
         let title = sanitize_title(new_title);
         let new_rel = self.dedup_path(&parent, &title, &ext);
-        let src = self.root.join(rel_path);
-        let dst = self.root.join(&new_rel);
+        let src = self.abs(rel_path);
+        let dst = self.abs(&new_rel);
         fs::rename(&src, &dst)?;
         Ok(new_rel)
     }
@@ -803,11 +941,11 @@ impl LocalVault {
     /// Move a file to an exact vault-relative path, creating its folder.
     /// Used to apply a rename/move received from another device.
     pub fn move_to(&self, from: &str, to: &str) -> io::Result<()> {
-        let dst = self.root.join(to);
+        let dst = self.abs(to);
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::rename(self.root.join(from), dst)
+        fs::rename(self.abs(from), dst)
     }
 
     /// Move a note into a subfolder of `notes/markdown` (deduplicating the filename).
@@ -828,8 +966,8 @@ impl LocalVault {
         if new_rel == rel_path {
             return Ok(new_rel);
         }
-        let src = self.root.join(rel_path);
-        let dst = self.root.join(&new_rel);
+        let src = self.abs(rel_path);
+        let dst = self.abs(&new_rel);
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -846,7 +984,7 @@ impl LocalVault {
         };
         let mut rel = candidate;
         let mut n = 2;
-        while self.root.join(&rel).exists() {
+        while self.abs(&rel).exists() {
             rel = if dir.is_empty() {
                 format!("{title} {n}.{ext}")
             } else {

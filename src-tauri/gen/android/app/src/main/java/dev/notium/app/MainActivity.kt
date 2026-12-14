@@ -1,11 +1,15 @@
 package dev.notium.app
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.Settings
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.ViewGroup
@@ -99,6 +103,67 @@ class MainActivity : TauriActivity() {
   private val createAnyDocumentLauncher = registerForActivityResult(
     ActivityResultContracts.StartActivityForResult()
   ) { res -> writePendingExport(if (res.resultCode == RESULT_OK) res.data?.data else null) }
+
+  /** Set while the system's "All files access" screen is open; checked on resume. */
+  private var awaitingStorageAccess = false
+
+  /** Android 7–10: the runtime storage permission. */
+  private val legacyStorageLauncher = registerForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions()
+  ) { notifyStorageAccess(hasStorageAccess()) }
+
+  /** Folder picker for the vault; only used to choose, files are then read by path. */
+  private val vaultFolderLauncher = registerForActivityResult(
+    ActivityResultContracts.OpenDocumentTree()
+  ) { uri -> notifyVaultFolder(uri) }
+
+  private fun hasStorageAccess(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      Environment.isExternalStorageManager()
+    } else {
+      checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+  private fun dispatch(event: String, payload: JSONObject) {
+    val json = payload.toString()
+    activeWebView?.post {
+      activeWebView?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('$event', { detail: $json }));",
+        null
+      )
+    }
+  }
+
+  private fun notifyStorageAccess(granted: Boolean) {
+    dispatch("notium:android-storage-access", JSONObject().put("granted", granted))
+  }
+
+  /**
+   * Turns the picked tree into a real path on the phone's shared storage
+   * (`primary:Documents/Notium` -> `/storage/emulated/0/Documents/Notium`).
+   * SD cards and cloud providers have no usable path here: they are refused.
+   */
+  private fun notifyVaultFolder(uri: android.net.Uri?) {
+    val out = JSONObject()
+    if (uri == null) {
+      out.put("path", JSONObject.NULL).put("error", "cancelled")
+    } else if (uri.authority != "com.android.externalstorage.documents") {
+      out.put("path", JSONObject.NULL).put("error", "not_local")
+    } else {
+      val docId = DocumentsContract.getTreeDocumentId(uri)
+      val volume = docId.substringBefore(':')
+      val rel = docId.substringAfter(':', "").trim('/')
+      if (volume != "primary") {
+        out.put("path", JSONObject.NULL).put("error", "not_internal")
+      } else {
+        @Suppress("DEPRECATION")
+        val base = Environment.getExternalStorageDirectory().absolutePath
+        out.put("path", if (rel.isEmpty()) base else "$base/$rel")
+      }
+    }
+    dispatch("notium:android-vault-folder", out)
+  }
 
   private fun writePendingExport(uri: android.net.Uri?) {
     val bytes = pendingExportBytes
@@ -237,6 +302,50 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /** Whether Notium may read and write shared storage (a vault outside the app). */
+    @JavascriptInterface
+    fun hasStorageAccess(): Boolean = this@MainActivity.hasStorageAccess()
+
+    /**
+     * Asks for shared-storage access: the system's "All files access" screen on
+     * Android 11+, the storage permission before. Answers with
+     * `notium:android-storage-access` {granted}.
+     */
+    @JavascriptInterface
+    fun requestStorageAccess() {
+      runOnUiThread {
+        if (this@MainActivity.hasStorageAccess()) {
+          notifyStorageAccess(true)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          awaitingStorageAccess = true
+          try {
+            startActivity(
+              Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                android.net.Uri.parse("package:$packageName")
+              )
+            )
+          } catch (e: Exception) {
+            // Some OEM builds lack the per-app screen; open the general list.
+            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+          }
+        } else {
+          legacyStorageLauncher.launch(
+            arrayOf(
+              Manifest.permission.READ_EXTERNAL_STORAGE,
+              Manifest.permission.WRITE_EXTERNAL_STORAGE
+            )
+          )
+        }
+      }
+    }
+
+    /** Opens the system folder picker; answers with `notium:android-vault-folder` {path, error}. */
+    @JavascriptInterface
+    fun pickVaultFolder() {
+      runOnUiThread { vaultFolderLauncher.launch(null) }
+    }
+
     /** Writes edits back to a file opened with write permission; false when it cannot. */
     @JavascriptInterface
     fun writeOpenedFile(uri: String, content: String): Boolean {
@@ -352,6 +461,10 @@ class MainActivity : TauriActivity() {
     Log.i(tag, "ANDROID_LIFECYCLE onResume ts=${System.currentTimeMillis()}")
     // OEMs can reset the preferred mode across resume; re-assert it cheaply.
     requestHighestRefreshRate()
+    if (awaitingStorageAccess) {
+      awaitingStorageAccess = false
+      notifyStorageAccess(hasStorageAccess())
+    }
   }
 
   override fun onPause() {

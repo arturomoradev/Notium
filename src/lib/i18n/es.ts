@@ -273,6 +273,23 @@ export const es = {
     "Aquí se guardarán tus notas iniciales. Puedes crear más Vaults o cambiar entre ellos en cualquier momento.",
   "vault.firstName.placeholder": "Ej. Mis Notas, Personal, Universidad…",
   "vault.start": "Comenzar",
+  "vault.where.title": "¿Dónde guardo tus notas?",
+  "vault.where.question": "Elige dónde se guardan las notas y los adjuntos de este Vault.",
+  "vault.where.internal": "Dentro de Notium",
+  "vault.where.internal.hint":
+    "La opción más sencilla: Notium lo guarda todo en su propio almacenamiento.",
+  "vault.where.folder": "En una carpeta que yo elija",
+  "vault.where.folder.hint":
+    "Tus notas quedan como archivos .md en esa carpeta, a mano desde el explorador de archivos.",
+  "vault.where.folder.hintPhone":
+    "Tus notas quedan como archivos .md en una carpeta del teléfono que ves desde el explorador y que no se borra al desinstalar. Necesita el permiso «Acceso a todos los archivos».",
+  "vault.where.later": "Puedes cambiarlo cuando quieras desde Vaults.",
+  "vault.existing.title": "Esta carpeta ya es un Vault de Notium",
+  "vault.existing.body":
+    "¿Quieres abrirlo? Se usarán las notas de esa carpeta. Las de «{name}» no se tocan y puedes volver a ellas desde Vaults.",
+  "vault.existing.open": "Abrir este Vault",
+  "vault.move.err.is_vault":
+    "Esa carpeta ya es un Vault de Notium: ábrela en lugar de mover otro dentro.",
   "vault.active": "Vault activo: {name}",
   "vault.confirmDelete": "⚠️ ¿Eliminar permanentemente el Vault «{name}»?",
   "vault.confirmDelete.before": "Esta acción borrará la carpeta",
@@ -291,6 +308,47 @@ export const es = {
   "vault.browse": "Examinar…",
   "vault.openPath": "Abrir ruta",
   "vault.pickFolder": "Seleccionar carpeta del Vault",
+  "vault.move": "Mover este Vault a otra carpeta (PC)",
+  "vault.move.hint":
+    "Elige una carpeta vacía o nueva; si no está vacía, se crea dentro una subcarpeta con el nombre del Vault. Solo se mueven las notas y los adjuntos; el índice, la sincronización y la papelera se quedan en el almacenamiento interno de Notium.",
+  "vault.move.button": "Elegir carpeta…",
+  "vault.move.pick": "Elegir la carpeta de destino del Vault",
+  "vault.move.confirm": "¿Mover «{name}» a esta carpeta?",
+  "vault.move.confirmBody":
+    "Notium copiará todas las notas y adjuntos, comprobará cada archivo y solo entonces borrará la carpeta original. Si algo falla, el Vault se queda donde estaba.",
+  "vault.move.cloud":
+    "Esta carpeta está en {provider}. Si también usas la sincronización de Notium, las dos pueden editar los mismos archivos y crear copias duplicadas: lo más seguro es usar solo una de las dos.",
+  "vault.move.yes": "Sí, mover",
+  "vault.moving": "Moviendo el Vault…",
+  "vault.moved": "Vault movido a {path}.",
+  "vault.moved.leftover":
+    "Vault movido y comprobado en {path}, pero algunos archivos de la carpeta original ({old}) no se pudieron borrar (quizá estaban abiertos en otro programa). Puedes borrarlos a mano.",
+  "vault.move.err.not_absolute": "Indica una ruta completa.",
+  "vault.move.err.target_exists":
+    "Ya existe una carpeta con el nombre del Vault en ese sitio. Elige otra carpeta.",
+  "vault.move.err.parent_missing": "La carpeta de destino no existe.",
+  "vault.move.err.not_a_folder": "El destino no es una carpeta.",
+  "vault.move.err.same_folder": "El Vault ya está en esa carpeta.",
+  "vault.move.err.inside_vault": "No se puede mover el Vault dentro de sí mismo.",
+  "vault.move.err.contains_vault": "Esa carpeta contiene el Vault actual. Elige otra.",
+  "vault.move.err.source_missing": "No se encuentra la carpeta actual del Vault.",
+  "vault.move.err.verify_failed":
+    "La copia no coincide con el original, así que no se ha movido nada. Comprueba el espacio libre del disco de destino.",
+  "vault.phone": "Guardar el Vault en una carpeta del teléfono",
+  "vault.phone.hint":
+    "Así ves y abres tus notas y adjuntos desde el explorador de archivos, y no se borran si desinstalas Notium. El índice, la sincronización y los ajustes se quedan en el almacenamiento interno de la app, que es más rápido.",
+  "vault.phone.permTitle": "Notium necesita «Acceso a todos los archivos»",
+  "vault.phone.permBody":
+    "Android solo deja trabajar con archivos normales fuera de la app con este permiso. Notium lo usa únicamente para la carpeta del Vault que elijas. Si no lo das, el Vault sigue en el almacenamiento interno como hasta ahora.",
+  "vault.phone.permYes": "Dar permiso",
+  "vault.phone.denied":
+    "Sin el permiso, el Vault sigue en el almacenamiento interno de Notium. Puedes darlo cuando quieras desde aquí.",
+  "vault.phone.notInternal":
+    "Elige una carpeta del almacenamiento interno del teléfono (no de la tarjeta SD ni de una nube).",
+  "vault.fallback":
+    "No se puede acceder a la carpeta del Vault ({path}): quizá se quitó el permiso de archivos o se movió la carpeta. Se ha abierto el Vault interno; tus notas siguen en esa carpeta.",
+  "vault.move.err.app_private_area":
+    "Esa carpeta es de una app (Android/data, obb o media) y Android la borra al desinstalar. Elige otra, por ejemplo Documentos.",
   "vault.backup": "Respaldo / Portabilidad (Exportar e Importar)",
   "vault.backup.hint":
     "Al exportar se empaquetan todas las notas y adjuntos en un único archivo .notium.json y se abre el explorador de archivos para que elijas dónde guardarlo.",
@@ -626,6 +684,21 @@ export const es = {
   "err.server.badContentPath": "Ruta de contenido no válida.",
   "err.server.noteTooBig": "La nota supera el límite de 5 MB.",
   "err.server.contentNotFound": "El contenido no está en el servidor.",
+  "graph.title": "Grafo",
+  "graph.count": "{n} notas",
+  "graph.aria": "Grafo de notas y sus enlaces, {n} notas",
+  "graph.filter": "Filtrar notas…",
+  "graph.all": "Todo",
+  "graph.local": "Local",
+  "graph.localHint": "Solo la nota abierta y sus enlaces (dos niveles)",
+  "graph.localNeedsNote": "Abre una nota para ver su grafo local",
+  "graph.orphans": "Huérfanas",
+  "graph.zoomIn": "Acercar",
+  "graph.zoomOut": "Alejar",
+  "graph.fit": "Encuadrar todo",
+  "graph.empty": "Aún no hay notas en este vault.",
+  "graph.noneShown": "Ninguna nota tiene enlaces todavía. Activa «Huérfanas» para verlas todas.",
+  "menu.graph": "🕸 Vista de grafo",
   "tasks.title": "Tareas",
   "tasks.menu": "Fecha y recordatorio",
   "tasks.today": "Hoy",
@@ -676,6 +749,30 @@ export const es = {
   "picker.useDial": "Usar el reloj",
   "tasks.clearTime": "Quitar la hora",
   "tasks.menuDrag": "Fecha y recordatorio (mantén pulsado para mover)",
+  "tasks.repeat": "Repetir",
+  "tasks.repeat.none": "Nunca",
+  "tasks.repeat.day": "Cada día",
+  "tasks.repeat.weekday": "Días laborables",
+  "tasks.repeat.week": "Cada semana",
+  "tasks.repeat.month": "Cada mes",
+  "tasks.repeat.year": "Cada año",
+  "tasks.repeat.custom": "Personalizado",
+  "tasks.repeat.every": "Cada",
+  "tasks.repeat.unit.day": "días",
+  "tasks.repeat.unit.week": "semanas",
+  "tasks.repeat.unit.month": "meses",
+  "tasks.repeat.unit.year": "años",
+  "tasks.repeat.onDays": "Los días",
+  "tasks.repeat.monthDay": "Día del mes",
+  "tasks.repeat.sameDay": "El mismo día",
+  "tasks.repeat.lastDay": "Último día",
+  "tasks.repeat.from": "Siguiente fecha",
+  "tasks.repeat.fromDue": "Desde la fecha prevista",
+  "tasks.repeat.fromDone": "Desde que la completo",
+  "tasks.repeat.next": "Al completarla, la siguiente será el {when}.",
+  "tasks.repeat.hint":
+    "Al completarla se crea la siguiente encima, con la fecha y el recordatorio movidos.",
+  "tasks.completed": "Completada",
 };
 
 export type Key = keyof typeof es;

@@ -8,6 +8,17 @@ export interface VaultInfoDto {
   folders: number;
   opened: boolean;
   is_first_run?: boolean;
+  /** The chosen vault could not be reached; the private vault opened instead. */
+  unavailable_vault?: string;
+}
+
+export interface VaultMoveResultDto {
+  info: VaultInfoDto;
+  old_root: string;
+  /** Copied to another drive (true) or renamed in place (false). */
+  copied: boolean;
+  /** False when some file of the original folder could not be deleted. */
+  original_removed: boolean;
 }
 
 export interface VaultProfileDto {
@@ -71,6 +82,19 @@ export interface OutlinkDto {
   target_title: string | null;
   target_path: string | null;
   is_resolved: boolean;
+}
+
+/** One note in the graph view. */
+export interface GraphNodeDto {
+  id: string;
+  title: string;
+  path: string;
+}
+
+/** Every live note and each resolved note-to-note link once, as `[source, target]`. */
+export interface GraphDto {
+  nodes: GraphNodeDto[];
+  edges: [string, string][];
 }
 
 export interface LinkReferenceDto {

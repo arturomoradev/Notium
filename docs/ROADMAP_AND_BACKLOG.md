@@ -2,12 +2,14 @@
 
 Este documento sirve como referencia viva para todos los agentes y desarrolladores sobre qué sigue en la planificación de **Notium 1.0** y qué tareas técnicas, correcciones y mejoras de UX están en curso o pendientes.
 
+> **Estado a la versión 0.1.9 (2026-12-11):** todo lo de las Fases 1 y 1.5 y los apartados A y B está publicado y probado en dispositivo (Windows y Android), incluidas las tareas con fecha y recordatorio y la exportación de notas. Lo que queda abierto está en la sección [4. Pendiente](#4-pendiente-después-de-la-019).
+
 ---
 
 ## 1. Planificación por Fases (Roadmap)
 
 ### Fase 1 — Cierre de MVP Local-First (✅ COMPLETADA — Cerrada formalmente)
-- Editor Markdown estilo Obsidian (CodeMirror 6) con Live Preview, bloques LaTeX (renderizados con KaTeX, también las fórmulas en línea $…$)/Mermaid (renderizado con la librería oficial `mermaid`, cargada solo cuando una nota tiene un diagrama)/Callouts/Tablas (siempre al ancho del editor; el texto de las celdas se ajusta)/Código; diagramas Mermaid, fórmulas en bloque y tablas se quedan renderizados aunque el cursor pase por ellos (botón de lápiz abajo a la derecha para ver el código), los diagramas y fórmulas se abren a pantalla completa con zoom y tienen copiar código/exportar PNG arriba a la derecha, y las celdas de las tablas se editan en su sitio y admiten fórmulas tipo Excel que se calculan al mostrarlas sin escribir el valor en el archivo (`=B2-C2`, `=SUMA(B:B)`, `=SI(…)`, `=SUMAR.SI(…)`, fechas y `HOY()`, referencias entre tablas con nombre `^ventas` → `=ventas!D5`, también en LaTeX; el resultado copia el formato de sus operandos; autocompletado de funciones, resaltado de referencias, botón Σ y «copiar con valores»; fases 1–4 en PR #21 sin fusionar, ver `docs/TABLE_FORMULAS_PLAN.md`); las imágenes (adjuntos `![[...]]` y externas) también se quedan renderizadas junto al cursor, se borran con tres pulsaciones de Borrar/Supr (la imagen se marca en las dos primeras), se abren a pantalla completa con zoom, descarga y eliminar, y con clic derecho o pulsación larga ofrecen ver, descargar, reemplazar (abre el menú de adjuntos) o eliminar; las fórmulas (en línea, `$$` y bloques ```` ```math ````, también pasos `&=` de `aligned`) que terminan en `=` se calculan solas, con variables definidas antes en la nota (`$a = 3$`, `$v_0 := 12$`, `$\text{precio} = 20$`) y el comando de barra «Recalcular fórmulas» que rellena y corrige resultados; también unidades (`2\,\mathrm{m}+30\,\mathrm{cm}=2{,}3\,\mathrm{m}`, conversión escribiendo la unidad tras el `=`: `90\,\mathrm{km/h}=\mathrm{m/s}` → 25), grados (`30^\circ`) y fracciones exactas cuando hay `\frac` y el decimal sería periódico (`\approx` fuerza decimal), sumatorios/productos (`\sum_{i=1}^{n}`, `\prod`), integrales definidas (`\int_0^1 x^2\,dx`), conversión de temperaturas (`25\,^\circ\mathrm{C}=^\circ\mathrm{F}` → 77) y un «→ valor» rojo tras las fórmulas cuyo resultado escrito ya no cuadra (tocarlo lo corrige) (resultado en gris mientras se escribe, Tab o salir de la fórmula lo escribe; Ctrl+Z lo quita; Ajustes → General → Calcular fórmulas: Automático, Solo con Tab o Desactivado; motor propio con `decimal.js`, ver `docs/LATEX_AUTOCALC_PLAN.md`); transclusión `![[Nota]]`, enlaces a secciones `[[Nota#Sección]]`, autocompletado de notas/secciones/etiquetas. Ajustes → Colores del editor: color por elemento (fondo, texto, headings 1–6, negrita, cursiva, enlaces…) para cada tema, guardado por dispositivo, e importación de un .json de colores o un .css propio. Interfaz en español e inglés (Ajustes → General → Idioma: Sistema, Español o English; con «Sistema» cualquier idioma que no sea español usa inglés), incluidas las notas de demostración y los mensajes de error de Rust y del servidor de sincronización.
+- Editor Markdown estilo Obsidian (CodeMirror 6) con Live Preview, bloques LaTeX (renderizados con KaTeX, también las fórmulas en línea $…$)/Mermaid (renderizado con la librería oficial `mermaid`, cargada solo cuando una nota tiene un diagrama)/Callouts/Tablas (siempre al ancho del editor; el texto de las celdas se ajusta)/Código; diagramas Mermaid, fórmulas en bloque y tablas se quedan renderizados aunque el cursor pase por ellos (botón de lápiz abajo a la derecha para ver el código), los diagramas y fórmulas se abren a pantalla completa con zoom y tienen copiar código/exportar PNG arriba a la derecha, y las celdas de las tablas se editan en su sitio y admiten fórmulas tipo Excel que se calculan al mostrarlas sin escribir el valor en el archivo (`=B2-C2`, `=SUMA(B:B)`, `=SI(…)`, `=SUMAR.SI(…)`, fechas y `HOY()`, referencias entre tablas con nombre `^ventas` → `=ventas!D5`, también en LaTeX; el resultado copia el formato de sus operandos; autocompletado de funciones, resaltado de referencias, botón Σ y «copiar con valores»; fases 1–4 publicadas en la 0.1.7, ver `docs/TABLE_FORMULAS_PLAN.md`); las imágenes (adjuntos `![[...]]` y externas) también se quedan renderizadas junto al cursor, se borran con tres pulsaciones de Borrar/Supr (la imagen se marca en las dos primeras), se abren a pantalla completa con zoom, descarga y eliminar, y con clic derecho o pulsación larga ofrecen ver, descargar, reemplazar (abre el menú de adjuntos) o eliminar; las fórmulas (en línea, `$$` y bloques ```` ```math ````, también pasos `&=` de `aligned`) que terminan en `=` se calculan solas, con variables definidas antes en la nota (`$a = 3$`, `$v_0 := 12$`, `$\text{precio} = 20$`) y el comando de barra «Recalcular fórmulas» que rellena y corrige resultados; también unidades (`2\,\mathrm{m}+30\,\mathrm{cm}=2{,}3\,\mathrm{m}`, conversión escribiendo la unidad tras el `=`: `90\,\mathrm{km/h}=\mathrm{m/s}` → 25), grados (`30^\circ`) y fracciones exactas cuando hay `\frac` y el decimal sería periódico (`\approx` fuerza decimal), sumatorios/productos (`\sum_{i=1}^{n}`, `\prod`), integrales definidas (`\int_0^1 x^2\,dx`), conversión de temperaturas (`25\,^\circ\mathrm{C}=^\circ\mathrm{F}` → 77) y un «→ valor» rojo tras las fórmulas cuyo resultado escrito ya no cuadra (tocarlo lo corrige) (resultado en gris mientras se escribe, Tab o salir de la fórmula lo escribe; Ctrl+Z lo quita; Ajustes → General → Calcular fórmulas: Automático, Solo con Tab o Desactivado; motor propio con `decimal.js`, ver `docs/LATEX_AUTOCALC_PLAN.md`); transclusión `![[Nota]]`, enlaces a secciones `[[Nota#Sección]]`, autocompletado de notas/secciones/etiquetas. Ajustes → Colores del editor: color por elemento (fondo, texto, headings 1–6, negrita, cursiva, enlaces…) para cada tema, guardado por dispositivo, e importación de un .json de colores o un .css propio. Interfaz en español e inglés (Ajustes → General → Idioma: Sistema, Español o English; con «Sistema» cualquier idioma que no sea español usa inglés), incluidas las notas de demostración y los mensajes de error de Rust y del servidor de sincronización.
 - Gestión multi-vault (creación en primer arranque, cambio de Vault, borrado con confirmación, exportación/importación `.notium.json` con selector nativo y barra de progreso).
 - Papelera con temporizador individual de 30 días por nota y auto-purga.
 - Resolución de conflictos integrada en el panel lateral derecho.
@@ -49,7 +51,7 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
      - D1 guarda las operaciones de notas (`journal`) y el índice de adjuntos (`blobs`); los bytes de los adjuntos (≤ 15 MB) y las notas de más de 1 MB van en R2 desde el 2026-11-27. Entre el 2026-11-20 y el 2026-11-27 los adjuntos vivieron en D1 (`blobs.data`, ≤ 900 KB).
      - Seguimiento local de adjuntos subidos en `.app/sync.db` (`synced_blobs`) para evitar la resubida redundante cada 20 s, y descarga automática multi-dispositivo verificando integridad criptográfica `BLAKE3` y prevención de path traversal.
      - Aislamiento multi-vault mediante columna `vault_id` (por defecto `"default"`) en D1 y campo configurable en Ajustes de Cloud Sync.
-4. **Notium Web (IMPLEMENTADO — pendiente de desplegar; ver [`docs/WEB.md`](WEB.md)):**
+4. **Notium Web (IMPLEMENTADO y desplegado; ver [`docs/WEB.md`](WEB.md)):**
    - La misma UI en el navegador, servida por el Worker `notium-sync` (`dist-web/`), con login por token, caché opcional en IndexedDB y sincronización contra D1 como un dispositivo más. Build separada (`web/`, `npm run build:web`): la app nativa no incluye nada de `src/web`.
    - `notium-core` compilado a WebAssembly (`crates/notium-wasm`, feature `native` por defecto en el core): títulos, etiquetas, enlaces, BLAKE3, frontmatter y rutas usan el mismo código Rust.
    - Funciones web: editar, crear, borrar, buscar, sugerencias `[[`, backlinks/outlinks/menciones, reparar enlaces, ver y subir adjuntos (≤ 15 MB, en R2), renombrar/mover notas y carpetas.
@@ -62,11 +64,14 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
 ### Fase 2 — Inteligencia Artificial (Gemini RAG) y Almacenamiento Avanzado
 1. **Pipeline RAG con Gemini / Embeddings Locales:**
    - Aprovechar la tabla `chunks` (ya poblada con IDs deterministas `blake3` en cada guardado) para generar embeddings (Gemini Embedding API o modelo local).
-   - Búsqueda híbrida (FTS5 léxica + vectorial semántica + filtros de etiquetas) y asistente conversacional con citas navegables (`note://<note_id>#<chunk_id>`).
-2. **Vista de Grafo (Graph View):**
-   - Visualización interactiva del grafo de notas y enlaces a partir de la tabla `links`.
+   - Búsqueda híbrida (FTS5 léxica + vectorial semántica + filtros de etiquetas) dentro de la app.
+   - **Sin chat ni asistente dentro de Notium** (decisión de Arturo, 2026-12-12). Para hablar con IA sobre las notas: conector MCP para la app de Claude (Worker `notium-mcp`), ver [`CLAUDE_MCP_PLAN.md`](CLAUDE_MCP_PLAN.md). **Implementado** (`server/notium-mcp`, guía en [`CLAUDE_MCP.md`](CLAUDE_MCP.md)); pendiente de desplegar.
+2. **Vista de Grafo (Graph View — IMPLEMENTADA, 2026-12-12):**
+   - Visualización interactiva del grafo de notas y enlaces a partir de la tabla `links` (comando `graph_get`; en la web, `graph()` de `src/web/backend/links.ts`). Simulación de fuerzas propia con Barnes–Hut (`src/lib/graph/forceLayout.ts`) dibujada en canvas, sin dependencias: 3000 notas a 60 fps.
+   - Se abre sobre el editor desde el ribbon (escritorio), el selector de vistas del cajón y el menú ⋮ (móvil). Modo Todo / Local (nota abierta y dos niveles de enlaces), filtro por título (Enter abre la mejor coincidencia), mostrar u ocultar huérfanas, zoom con rueda, pellizco o botones, arrastrar notas y clic o toque para abrir.
 3. **Edición en vivo sobre carpetas SAF en Android (`SafVaultProvider`):**
    - Permitir operar directamente sobre un árbol de documentos SAF en Android además del almacenamiento rápido privado de la app.
+   - Plan para elegir dónde se guarda el vault (Windows: mover el vault; Android: estado interno en privado y notas en el almacenamiento común con «Acceso a todos los archivos», con SAF como alternativa): [`docs/VAULT_LOCATION_PLAN.md`](VAULT_LOCATION_PLAN.md). Hecho (2026-12, falta probar en dispositivo): estado interno de cada vault fuera de su carpeta, en el almacenamiento privado, y «Mover este Vault a otra carpeta» en PC. Pendiente: selector de carpeta en Android y notas en la raíz del vault.
 
 ---
 
@@ -90,14 +95,17 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
      - Renombrar carpeta.
      - Eliminar carpeta (eligiendo entre **conservar el contenido** moviéndolo a la raíz/carpeta padre, o **eliminar todo el contenido** enviándolo a la papelera).
      - Mover carpeta a otro Vault disponible.
-7. **[~] Tareas con fecha, recordatorio y vista central (2026-12, en revisión):**
+7. **[x] Tareas con fecha, recordatorio y vista central (2026-12, publicado en la 0.1.6):**
    - Cada línea `- [ ]` lleva un menú ⋮ al final que abre "Fecha y recordatorio". Se guardan en la propia línea: `📅 AAAA-MM-DD [HH:mm]` (vencimiento, formato de Obsidian Tasks) y `⏰ AAAA-MM-DD HH:mm` (recordatorio, formato de obsidian-reminder); en el editor se ven como chips.
    - Vista **Tareas** en la barra lateral (pestaña en escritorio, selector de vista en móvil, botón en la cinta): tareas del Vault agrupadas por nota, marcar/desmarcar, editar fecha y saltar a la línea. Se construye en el frontend (`src/lib/tasks/`) con `note_list` + `note_read` y relee solo las notas cambiadas.
    - Notificaciones: Android las programa en el sistema (AlarmManager vía `tauri-plugin-notification`); escritorio y web usan temporizadores mientras la app está abierta y muestran al arrancar las perdidas en las últimas 12 h.
-   - Pendiente: probar en dispositivo (Android y Windows) y decidir si hace falta repetición (tareas recurrentes).
-8. **[~] Exportar notas individuales a Markdown, PDF y JPG (2026-12, falta probar en dispositivo):**
+   - Arrastrar tareas (mantener pulsado el ⋮) para reordenarlas, tanto en el editor como en la vista Tareas.
+   - Probado en Windows y Android: recordatorios, toque/clic en la notificación (también desde el centro de notificaciones de Windows) y arrastrar tareas.
+   - Siguiente paso: tareas recurrentes (ver sección 4).
+8. **[x] Exportar notas individuales a Markdown, PDF y JPG (2026-12, publicado en la 0.1.8):**
    - Menú ⋮ de la nota o menú contextual del árbol → «Exportar…»: vista previa a pantalla completa con la nota entera renderizada como en el modo lectura y botones MD, PDF y JPG (`src/lib/export/`, plan en [`docs/NOTE_EXPORT_PLAN.md`](NOTE_EXPORT_PLAN.md)).
    - `.md` sin claves `notium_*` y con los adjuntos como `[Archivo adjunto: nombre]`; PDF con la impresión del sistema, en papel blanco con los colores de acento del tema activo (Android vía `PrintManager`); JPG con `modern-screenshot`, partido en varias imágenes si la nota es muy larga.
+   - Probado en Windows y Android: los tres formatos se exportan con buena calidad y en Android se guardan en la memoria del dispositivo.
 
 ---
 
@@ -162,7 +170,7 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
     - **Frontend:** mapa tipado de comandos en `src/lib/ipc/commands.ts` (`call(...)`) para todas las invocaciones IPC, atributos de evento de Svelte 5 en `<svelte:window>`, `lib/stores/vault.svelte.ts` movido a `lib/vault/tree.ts` y suscripción a eventos antes de inicializar el Vault.
     - **Herramientas:** ESLint + Prettier (`npm run lint`, `npm run format`, `npm run verify`), `cargo fmt` y `cargo clippy` sin avisos.
     - **Worker de sincronización:** `AUTH_TOKEN` obligatorio (falla cerrado), comparación en tiempo constante, `compatibility_date` actualizado; el cliente exige `https://` salvo en `localhost`.
-    - **Pendiente (seguimiento):** sustituir el puente `addJavascriptInterface` de exportación en Android por `tauri-plugin-dialog` + `tauri-plugin-fs`, y dividir `src/app.css` en estilos por componente.
+    - **Pendiente (seguimiento, ver sección 4):** sustituir el puente `addJavascriptInterface` de exportación en Android por `tauri-plugin-dialog` + `tauri-plugin-fs`, y dividir `src/app.css` en estilos por componente.
 12. **[x] Navegación "atrás" de Android por capas (2026-11-16):**
     - El botón/gesto atrás ya no cierra la app: cierra la capa superior (menús, modales, página de Ajustes → portada → cierre, paneles de Archivos/Backlinks y, por último, la nota abierta). Solo sin nada abierto sale de la app.
     - Pila de manejadores en `src/lib/backStack.ts`; `MainActivity` desactiva el manejo de historial de Wry y delega en `window.__notiumHandleBack()`.
@@ -170,3 +178,32 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
     - Un único interruptor de layout (`is-compact` en `<html>`, `src/lib/layout.svelte.ts`) sustituye la mezcla de detección por user-agent en el marcado y `@media (max-width: 767px)` en el CSS, que se descuadraba en móvil apaisado, tablets y ventanas estrechas de PC.
     - UI compacta en móvil/tablet a cualquier tamaño y en ventanas de PC < 768px; paneles como hojas laterales (`min(84vw, 420px)`) en pantallas anchas; ajustes para pantallas bajas y de 320px.
     - Vista previa en navegador con backend simulado solo en desarrollo (`src/dev/mockBackend.ts`, `npm run dev`, `?mobile`).
+
+---
+
+## 4. Pendiente (después de la 0.1.9)
+
+### 4.1 Nueva función: tareas recurrentes (prioridad alta — pedida por Arturo)
+- **Qué:** una tarea puede repetirse cada día, cada semana, cada mes o cada año, o con un intervalo propio (cada 2 días, cada semana el lunes y el jueves, días laborables, el día 15 de cada mes…).
+- **Formato en el archivo (propuesta):** la regla va en la propia línea, como el resto de metadatos, con el signo de Obsidian Tasks para que siga siendo compatible: `- [ ] Pagar el alquiler 🔁 every month on the 1st 📅 2027-01-01 ⏰ 2027-01-01 09:00`. En la UI se muestra traducida («Cada mes, el día 1») y como chip, igual que la fecha y el recordatorio.
+- **Al completarla:** se marca como hecha (con `✅ AAAA-MM-DD`) y justo encima se crea la siguiente repetición con la fecha y el recordatorio movidos según la regla, igual que hace Obsidian Tasks. Así queda historial y se sincroniza como texto normal.
+- **UI:** campo «Repetir» en la hoja «Fecha y recordatorio» (Nunca, Cada día, Días laborables, Cada semana, Cada mes, Cada año, Personalizado…). La vista Tareas muestra el icono 🔁 y solo la próxima repetición pendiente.
+- **Recordatorios:** al crear la siguiente repetición se programa su recordatorio (AlarmManager en Android, temporizadores en escritorio y web) y se cancela el de la tarea completada.
+- **A decidir antes de implementar:** si la siguiente fecha se calcula desde la fecha prevista o desde el día en que se completa (Obsidian Tasks permite `when done`), y qué pasa si se completa una repetición atrasada varias veces.
+- Código previsto: `src/lib/tasks/taskMeta.ts` (parsear y escribir `🔁`), nuevo `src/lib/tasks/recurrence.ts` con tests en `tools/`.
+
+### 4.2 Seguridad del sync (orden recomendado)
+1. Excluir el token de sincronización de la copia de seguridad automática de Android (`android:allowBackup` / `dataExtractionRules`; hoy está en `.app/sync_config.json` y entra en el backup de Google).
+2. TLS poscuántico en las apps: cambiar el proveedor de `rustls` de `ring` a `aws-lc-rs` para negociar `X25519MLKEM768` (el borde de Cloudflare ya lo ofrece).
+3. Tokens por usuario, propiedad de cada vault y cuotas en el Worker (hoy hay un único `AUTH_TOKEN` compartido para todos los `vault_id`).
+4. Guardar el token en el Android Keystore.
+5. Cifrado de extremo a extremo opcional por vault (Argon2id, XChaCha20-Poly1305, clave del vault envuelta, código de recuperación y hashes con clave). El merge ya se hace en el cliente, así que cabe sin rehacer el sync. Pensado para ofrecer Notium a otros usuarios.
+
+### 4.3 Funciones de la Fase 2
+- Vista de grafo (Fase 2, punto 2).
+- Búsqueda semántica y asistente con Gemini (Fase 2, punto 1).
+
+### 4.4 Deuda técnica
+- Android: sustituir el puente `addJavascriptInterface` (`NotiumAndroid`) de exportación y guardado por `tauri-plugin-dialog` + `tauri-plugin-fs`, y editar en vivo sobre carpetas SAF (`SafVaultProvider`, Fase 2, punto 3).
+- Dividir `src/app.css` (unas 6900 líneas) en estilos por componente.
+- Los paneles de escritorio siguen animando `margin` en lugar de usar los tokens de motion con `transform`.

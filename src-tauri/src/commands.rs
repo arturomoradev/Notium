@@ -19,10 +19,10 @@ use notium_core::sync;
 use notium_core::vault;
 
 use crate::dto::{
-    AttachmentItemDto, AttachmentNoteRefDto, BacklinkDto, FolderDto, LinkReferenceDto,
-    LinkRepairResultDto, NoteContentDto, NoteSummaryDto, OutlinkDto, RebuildReportDto,
-    SaveResultDto, SearchHitDto, SettingsDto, TitleSuggestionDto, TrashItemDto,
-    VaultBackupBundleDto, VaultBackupEntryDto, VaultInfoDto, VaultProfileDto,
+    AttachmentItemDto, AttachmentNoteRefDto, BacklinkDto, FolderDto, GraphDto, GraphNodeDto,
+    LinkReferenceDto, LinkRepairResultDto, NoteContentDto, NoteSummaryDto, OutlinkDto,
+    RebuildReportDto, SaveResultDto, SearchHitDto, SettingsDto, TitleSuggestionDto, TrashItemDto,
+    VaultBackupBundleDto, VaultBackupEntryDto, VaultInfoDto, VaultMoveResultDto, VaultProfileDto,
 };
 use crate::error::CommandError;
 use crate::state::{self, AppState, VaultHandle};
@@ -79,10 +79,36 @@ pub async fn vault_init(
     let info = blocking({
         let arc = arc.clone();
         move || {
-            let mut info = open_at(&arc, &dir)?;
-            info.is_first_run = is_first_run && info.name == "MyNotes";
-            let _ = state::record_vault_in_registry(&base, &dir);
-            Ok(info)
+            let private_dir = base.join("MyNotes");
+            let opened = if dir != private_dir && state::vault_unreachable(&dir) {
+                Err(CommandError::Io(format!(
+                    "vault folder unreachable: {}",
+                    dir.display()
+                )))
+            } else {
+                open_at(&arc, &dir)
+            };
+            match opened {
+                Ok(mut info) => {
+                    info.is_first_run = is_first_run && info.name == "MyNotes";
+                    let _ = state::record_vault_in_registry(&base, &dir);
+                    Ok(info)
+                }
+                // A vault outside the app's storage that cannot be reached
+                // (folder gone, storage permission withdrawn): open the private
+                // vault instead and keep the registry pointing at the chosen one,
+                // so it opens again once it is back.
+                Err(e) if dir != private_dir => {
+                    log::warn!(
+                        "vault {} unavailable ({e}); opening the private vault",
+                        dir.display()
+                    );
+                    let mut info = open_at(&arc, &private_dir)?;
+                    info.unavailable_vault = Some(dir.to_string_lossy().to_string());
+                    Ok(info)
+                }
+                Err(e) => Err(e),
+            }
         }
     })
     .await?;
@@ -167,7 +193,11 @@ pub async fn vault_rename_current(
             let parent = old_dir.parent().unwrap_or(&base);
             let new_dir = parent.join(&clean);
             if new_dir != old_dir && old_dir.exists() && !new_dir.exists() {
-                let _ = std::fs::rename(&old_dir, &new_dir);
+                if std::fs::rename(&old_dir, &new_dir).is_ok() {
+                    if let Err(e) = state::move_state_dir(&old_dir, &new_dir) {
+                        log::error!("vault renamed but its state did not follow: {e}");
+                    }
+                }
             }
             let target_dir = if new_dir.exists() || !old_dir.exists() {
                 new_dir
@@ -215,6 +245,10 @@ pub async fn vault_delete_profile(
             };
             if target_dir.exists() {
                 std::fs::remove_dir_all(&target_dir)?;
+            }
+            let state_dir = state::state_dir(&target_dir);
+            if state_dir.exists() {
+                let _ = std::fs::remove_dir_all(&state_dir);
             }
             let mut reg = state::read_registry(&base);
             reg.recent_vaults
@@ -553,6 +587,118 @@ pub async fn vault_pick_folder(title: Option<String>) -> Result<Option<String>, 
     }
 }
 
+/// Move the open vault to `path` (a folder picked by the user): see
+/// `vault_move.rs`. Sync and the watcher stop meanwhile; the sync device id is
+/// kept. On failure the original vault is reopened untouched.
+#[tauri::command]
+pub async fn vault_move(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<VaultMoveResultDto, CommandError> {
+    let base = state::app_base_dir(&app)?;
+    let arc = state.vault.clone();
+    let result = blocking({
+        let arc = arc.clone();
+        move || move_vault_impl(&arc, &base, PathBuf::from(path).as_path())
+    })
+    .await;
+    // Reopened at the new place or, after a failure, at the old one.
+    start_watcher(app.clone(), &arc, state.self_writes.clone());
+    let mgr = ensure_sync_manager(&state, &app);
+    mgr.trigger_sync();
+    result
+}
+
+/// `path` already holds a Notium vault (offer to open it instead of moving).
+#[tauri::command]
+pub async fn vault_is_vault(path: String) -> Result<bool, CommandError> {
+    Ok(crate::vault_move::is_notium_vault(
+        PathBuf::from(path).as_path(),
+    ))
+}
+
+/// The cloud client that also syncs `path` (OneDrive, Dropbox…), if any.
+#[tauri::command]
+pub async fn vault_cloud_provider(path: String) -> Result<Option<String>, CommandError> {
+    Ok(crate::vault_move::cloud_provider(PathBuf::from(path).as_path()).map(String::from))
+}
+
+fn move_vault_impl(
+    arc: &Arc<Mutex<Option<VaultHandle>>>,
+    base: &std::path::Path,
+    picked: &std::path::Path,
+) -> Result<VaultMoveResultDto, CommandError> {
+    use crate::vault_move::{move_vault_folder, resolve_target, MoveOutcome};
+    // Same order as a sync cycle (cycle, then vault), so they cannot deadlock.
+    let _no_sync = crate::sync::hold_sync_cycles();
+    let mut guard = lock(arc)?;
+    let old_root = guard
+        .as_ref()
+        .map(|h| h.vault.root.clone())
+        .ok_or(CommandError::VaultClosed)?;
+    let name = old_root
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Notium".to_string());
+    let target = resolve_target(&old_root, picked, &name)?;
+    // Closing drops the watcher and both SQLite connections, so nothing holds
+    // a file of the vault open while it moves.
+    *guard = None;
+    let outcome = match move_vault_folder(&old_root, &target) {
+        Ok(o) => o,
+        Err(e) => {
+            *guard = Some(state::open_vault(&old_root)?);
+            return Err(e);
+        }
+    };
+    // The state (index, sync journal, trash) follows the folder.
+    if let Err(e) = state::move_state_dir(&old_root, &target) {
+        log::error!("vault moved but its state did not follow: {e}; moving it back");
+        if move_vault_folder(&target, &old_root).is_ok() {
+            *guard = Some(state::open_vault(&old_root)?);
+        }
+        return Err(e);
+    }
+    if let Err(e) = crate::sync::rebind_moved_vault(&target) {
+        log::warn!("sync rebind after move failed: {e}");
+    }
+    let h = state::open_vault(&target)?;
+    let info = vault_info(&h)?;
+    *guard = Some(h);
+    drop(guard);
+
+    let mut reg = state::read_registry(base);
+    let old_str = old_root.to_string_lossy().to_string();
+    let new_str = target.to_string_lossy().to_string();
+    for p in reg.recent_vaults.iter_mut() {
+        if *p == old_str {
+            *p = new_str.clone();
+        }
+    }
+    let mut seen = HashSet::new();
+    reg.recent_vaults.retain(|p| seen.insert(p.clone()));
+    if !reg.recent_vaults.contains(&new_str) {
+        reg.recent_vaults.insert(0, new_str.clone());
+    }
+    reg.active_vault = Some(new_str);
+    reg.initialized_name = true;
+    state::write_registry(base, &reg)?;
+
+    let (copied, original_removed) = match outcome {
+        MoveOutcome::Renamed => (false, true),
+        MoveOutcome::Copied {
+            original_removed, ..
+        } => (true, original_removed),
+    };
+    Ok(VaultMoveResultDto {
+        info,
+        old_root: old_str,
+        copied,
+        original_removed,
+    })
+}
+
 #[tauri::command]
 pub async fn vault_create_folder(
     state: State<'_, AppState>,
@@ -627,7 +773,7 @@ pub async fn vault_list_folders(
 
 pub(crate) fn list_folders_impl(h: &VaultHandle) -> Result<Vec<FolderDto>, CommandError> {
     let mut folders = Vec::new();
-    let mut pending = vec![h.vault.root.join(vault::NOTES_MD)];
+    let mut pending = vec![h.vault.abs(vault::NOTES_MD)];
     while let Some(dir) = pending.pop() {
         if !dir.exists() {
             continue;
@@ -643,12 +789,10 @@ pub(crate) fn list_folders_impl(h: &VaultHandle) -> Result<Vec<FolderDto>, Comma
             };
             if entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
                 pending.push(entry.path());
-                if let Ok(rel) = entry.path().strip_prefix(&h.vault.root) {
-                    folders.push(FolderDto {
-                        path: notium_core::paths::nfc(&rel.to_string_lossy().replace('\\', "/"))
-                            .into_owned(),
-                    });
-                }
+                let rel = h.vault.logical(&entry.path());
+                folders.push(FolderDto {
+                    path: notium_core::paths::nfc(&rel).into_owned(),
+                });
             }
         }
     }
@@ -732,12 +876,12 @@ fn move_folder_to_vault_impl(
             "source and destination vault are the same".into(),
         ));
     }
-    let src_dir = h.vault.root.join(vault::NOTES_MD).join(&clean);
+    let src_dir = h.vault.abs(vault::NOTES_MD).join(&clean);
     if !src_dir.exists() {
         return Err(CommandError::NotFound(clean));
     }
 
-    let target_vault = vault::LocalVault::new(target_vault_root);
+    let target_vault = state::local_vault(target_vault_root);
     target_vault.init()?;
     let _ = target_vault.create_folder(&clean);
 
@@ -758,7 +902,7 @@ fn move_folder_to_vault_impl(
             let p = entry.path();
             if p.is_dir() {
                 dir_stack.push(p.clone());
-                if let Ok(rel_sub) = p.strip_prefix(h.vault.root.join(vault::NOTES_MD)) {
+                if let Ok(rel_sub) = p.strip_prefix(h.vault.abs(vault::NOTES_MD)) {
                     let rel_sub_str = rel_sub.to_string_lossy().replace('\\', "/");
                     let _ = target_vault.create_folder(&rel_sub_str);
                 }
@@ -1085,7 +1229,7 @@ pub async fn vault_read_attachment(
         let abs = {
             let guard = lock(&arc)?;
             let h = guard.as_ref().ok_or(CommandError::VaultClosed)?;
-            h.vault.root.join(&path)
+            h.vault.abs(&path)
         };
         Ok(tauri::ipc::Response::new(std::fs::read(abs)?))
     })
@@ -1117,7 +1261,7 @@ pub async fn attachment_delete(
         if !path.starts_with("attachments/") || path.contains("..") || path.contains('\\') {
             return Err(CommandError::Io("invalid attachment path".into()));
         }
-        let abs = h.vault.root.join(&path);
+        let abs = h.vault.abs(&path);
         if abs.exists() {
             let _ = std::fs::remove_file(&abs);
         }
@@ -1143,7 +1287,7 @@ pub async fn attachment_delete_orphans(state: State<'_, AppState>) -> Result<usi
         let conn = h.index.conn();
         for item in items {
             if item.is_orphan {
-                let abs = h.vault.root.join(&item.path);
+                let abs = h.vault.abs(&item.path);
                 if abs.exists() {
                     let _ = std::fs::remove_file(&abs);
                 }
@@ -1582,6 +1726,17 @@ pub async fn note_get_outlinks(
 }
 
 #[tauri::command]
+pub async fn graph_get(state: State<'_, AppState>) -> Result<GraphDto, CommandError> {
+    let arc = state.vault.clone();
+    blocking(move || {
+        let guard = lock(&arc)?;
+        let h = guard.as_ref().ok_or(CommandError::VaultClosed)?;
+        graph_impl(h)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn note_check_link_references(
     state: State<'_, AppState>,
     old_title: String,
@@ -1654,7 +1809,7 @@ fn vault_info(h: &VaultHandle) -> Result<VaultInfoDto, CommandError> {
         .map_err(|e| CommandError::Sql(e.to_string()))?;
     let notes = recs.iter().filter(|n| !n.tombstoned).count();
     let mut folders = HashSet::new();
-    let mut pending = vec![h.vault.root.join(vault::NOTES_MD)];
+    let mut pending = vec![h.vault.abs(vault::NOTES_MD)];
     while let Some(dir) = pending.pop() {
         if !dir.exists() {
             continue;
@@ -1683,6 +1838,7 @@ fn vault_info(h: &VaultHandle) -> Result<VaultInfoDto, CommandError> {
         folders: folders.len(),
         opened: true,
         is_first_run: false,
+        unavailable_vault: None,
     })
 }
 
@@ -2251,6 +2407,43 @@ fn outlinks_impl(h: &VaultHandle, note_id: &str) -> Result<Vec<OutlinkDto>, Comm
     Ok(out)
 }
 
+fn graph_impl(h: &VaultHandle) -> Result<GraphDto, CommandError> {
+    let conn = h.index.conn();
+    let mut stmt = conn
+        .prepare("SELECT note_id, title, path FROM notes WHERE tombstoned = 0 ORDER BY path")
+        .map_err(sql_err)?;
+    let nodes = stmt
+        .query_map([], |row| {
+            Ok(GraphNodeDto {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                path: row.get(2)?,
+            })
+        })
+        .map_err(sql_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql_err)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT DISTINCT l.source_id, l.target_id
+             FROM links l
+             JOIN notes s ON s.note_id = l.source_id AND s.tombstoned = 0
+             JOIN notes t ON t.note_id = l.target_id AND t.tombstoned = 0
+             WHERE l.is_attachment = 0 AND l.source_id <> l.target_id",
+        )
+        .map_err(sql_err)?;
+    let edges = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(sql_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql_err)?;
+    Ok(GraphDto { nodes, edges })
+}
+
+fn sql_err(e: impl ToString) -> CommandError {
+    CommandError::Sql(e.to_string())
+}
+
 fn check_link_references_impl(
     h: &VaultHandle,
     old_title: &str,
@@ -2379,12 +2572,14 @@ fn start_watcher(
     if let Ok(mut guard) = arc.lock() {
         if let Some(h) = guard.as_mut() {
             let root = h.vault.root.clone();
-            let event_root = root.clone();
+            let layout = h.vault.clone();
             let app2 = app.clone();
             let arc2 = arc.clone();
             let cb = move |paths: Vec<String>| {
+                // The watcher reports paths on disk; the app names notes `notes/markdown/…`.
                 let paths: Vec<String> = paths
                     .into_iter()
+                    .map(|p| layout.logical_from_disk(&p))
                     .filter(|path| {
                         let mut writes = match self_writes.lock() {
                             Ok(w) => w,
@@ -2392,7 +2587,7 @@ fn start_watcher(
                         };
                         if let Some((at, expected)) = writes.get(path) {
                             if at.elapsed() <= Duration::from_millis(1500) {
-                                let matches = std::fs::read(event_root.join(path))
+                                let matches = std::fs::read(layout.abs(path))
                                     .ok()
                                     .map(|bytes| {
                                         blake3::hash(&bytes).to_hex().to_string() == *expected
@@ -2447,6 +2642,137 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let h = state::open_vault(dir.path()).unwrap();
         (dir, h)
+    }
+
+    #[test]
+    fn moving_the_vault_keeps_notes_device_id_and_registry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("appdata");
+        let old_root = base.join("MyNotes");
+        let mut h = state::open_vault(&old_root).unwrap();
+        create_impl(&mut h, "markdown", Some("Idea"), None).unwrap();
+        let device_id = crate::sync::load_sync_config(&old_root).device_id;
+        state::record_vault_in_registry(&base, &old_root).unwrap();
+        let arc = Arc::new(Mutex::new(Some(h)));
+
+        let picked = tmp.path().join("Documentos");
+        std::fs::create_dir_all(&picked).unwrap();
+        std::fs::write(picked.join("otro.txt"), "x").unwrap();
+        let res = move_vault_impl(&arc, &base, &picked).unwrap();
+
+        let new_root = picked.join("MyNotes");
+        assert_eq!(PathBuf::from(&res.info.root), new_root);
+        assert_eq!(res.info.notes, 1);
+        assert!(res.original_removed);
+        assert!(!old_root.exists());
+        assert_eq!(
+            crate::sync::load_sync_config(&new_root).device_id,
+            device_id
+        );
+        let reg = state::read_registry(&base);
+        let new_str = new_root.to_string_lossy().to_string();
+        assert_eq!(reg.active_vault.as_deref(), Some(new_str.as_str()));
+        assert_eq!(reg.recent_vaults, vec![new_str]);
+        let guard = arc.lock().unwrap();
+        assert_eq!(guard.as_ref().unwrap().vault.root, new_root);
+    }
+
+    /// End to end with the real layout: state in app storage, an old vault with
+    /// `.app` inside, migration on open, then a move. It sets the process-wide
+    /// state base, so it runs alone:
+    /// `cargo test --lib -- --ignored --exact commands::tests::end_to_end_state_migration_and_move`
+    #[test]
+    #[ignore]
+    fn end_to_end_state_migration_and_move() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("appdata");
+        crate::sync::init_install_id(&base);
+        let old_root = base.join("MyNotes");
+
+        // An existing vault from before this change: state in <vault>/.app.
+        let note_id = {
+            let mut h = state::open_vault_with_state(&old_root, &old_root.join(".app")).unwrap();
+            let id = create_impl(&mut h, "markdown", Some("Idea"), None)
+                .unwrap()
+                .note
+                .note_id;
+            let gone = create_impl(&mut h, "markdown", Some("Borrada"), None)
+                .unwrap()
+                .note;
+            h.vault.delete_to_trash(&gone.path).unwrap();
+            id
+        };
+        let mut cfg = crate::sync::SyncConfig::default();
+        cfg.device_id = "dev_e2e".into();
+        cfg.server_url = "https://example.invalid".into();
+        std::fs::write(
+            old_root.join(".app/sync_config.json"),
+            serde_json::to_vec(&cfg).unwrap(),
+        )
+        .unwrap();
+        state::record_vault_in_registry(&base, &old_root).unwrap();
+
+        // The new version starts: state now goes to app storage.
+        state::init_state_base(&base);
+        // Opening migrates the state out of the folder.
+        let h = state::open_vault(&old_root).unwrap();
+        let st = state::state_dir(&old_root);
+        assert!(st.starts_with(base.join("vault-state")));
+        assert!(
+            !old_root.join(".app").exists(),
+            "vault folder keeps only notes"
+        );
+        assert!(st.join("index.db").is_file() && st.join("sync.db").is_file());
+        assert_eq!(h.vault.list_trash().unwrap().len(), 1);
+        assert_eq!(
+            crate::sync::load_sync_config(&old_root).device_id,
+            "dev_e2e"
+        );
+        let arc = Arc::new(Mutex::new(Some(h)));
+
+        // Move to another folder: notes, trash, settings and device id follow.
+        let picked = tmp.path().join("Documentos").join("Notas");
+        std::fs::create_dir_all(&picked).unwrap();
+        let res = move_vault_impl(&arc, &base, &picked).unwrap();
+        assert_eq!(PathBuf::from(&res.info.root), picked);
+        assert_eq!(res.info.notes, 1);
+        assert!(!old_root.exists());
+        assert!(!st.exists(), "old state folder moved, not copied");
+        let new_st = state::state_dir(&picked);
+        assert!(new_st.join("index.db").is_file());
+        assert!(!picked.join(".app").exists());
+        let names: Vec<String> = std::fs::read_dir(&picked)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert!(
+            names.iter().all(|n| n == "notes" || n == "attachments"),
+            "{names:?}"
+        );
+        assert_eq!(crate::sync::load_sync_config(&picked).device_id, "dev_e2e");
+        let guard = arc.lock().unwrap();
+        let h = guard.as_ref().unwrap();
+        assert_eq!(h.vault.list_trash().unwrap().len(), 1);
+        assert_eq!(read_impl(h, &note_id).unwrap().note.title, "Idea");
+        let reg = state::read_registry(&base);
+        assert_eq!(
+            reg.active_vault.as_deref(),
+            Some(picked.to_string_lossy().as_ref())
+        );
+    }
+
+    #[test]
+    fn a_refused_move_reopens_the_original_vault() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().join("appdata");
+        let old_root = base.join("MyNotes");
+        let h = state::open_vault(&old_root).unwrap();
+        let arc = Arc::new(Mutex::new(Some(h)));
+        let inside = old_root.join("notes").join("aqui");
+        assert!(move_vault_impl(&arc, &base, &inside).is_err());
+        let guard = arc.lock().unwrap();
+        assert_eq!(guard.as_ref().unwrap().vault.root, old_root);
     }
 
     #[test]
@@ -2693,7 +3019,7 @@ foto.png
         let path = created.note.path.clone();
 
         // Simulate an external tool rewriting the file (bypassing our write path).
-        std::fs::write(h.vault.root.join(&path), b"# A\n\neditado fuera\n").unwrap();
+        std::fs::write(h.vault.abs(&path), b"# A\n\neditado fuera\n").unwrap();
 
         // Reconcile (what the watcher / resume hook triggers) and re-read.
         h.index.reconcile(&h.vault).unwrap();
@@ -2850,6 +3176,40 @@ foto.png
         assert!(!list2[0].is_orphan);
         assert_eq!(list2[0].referencing_notes.len(), 1);
         assert_eq!(list2[0].referencing_notes[0].title, "Mi Nota");
+    }
+
+    #[test]
+    fn graph_lists_notes_and_resolved_note_links_once() {
+        let (_dir, mut h) = test_handle();
+        let a = create_impl(&mut h, "markdown", Some("Alfa"), None).unwrap();
+        let b = create_impl(&mut h, "markdown", Some("Beta"), None).unwrap();
+        let c = create_impl(&mut h, "markdown", Some("Gamma"), None).unwrap();
+        save_impl(
+            &mut h,
+            &a.note.note_id,
+            "# Alfa\n\n[[Beta]], [[Beta#Parte|otra vez]], [[Alfa]], [[No existe]] y ![[foto.png]]",
+            0,
+        )
+        .unwrap();
+        save_impl(&mut h, &b.note.note_id, "# Beta\n\n[vuelta](Alfa)", 0).unwrap();
+
+        let g = graph_impl(&h).unwrap();
+        assert_eq!(g.nodes.len(), 3);
+        let mut edges = g.edges.clone();
+        edges.sort();
+        let mut want = vec![
+            (a.note.note_id.clone(), b.note.note_id.clone()),
+            (b.note.note_id.clone(), a.note.note_id.clone()),
+        ];
+        want.sort();
+        assert_eq!(
+            edges, want,
+            "one edge per linked pair and direction, no self or missing links"
+        );
+        assert!(
+            g.nodes.iter().any(|n| n.id == c.note.note_id),
+            "orphans stay as nodes"
+        );
     }
 
     #[test]

@@ -8,10 +8,12 @@
   import {
     formatShortDate,
     isOverdue,
-    setTaskChecked,
     setTaskMeta,
+    toDateStr,
+    toggleTaskLine,
     type ExtractedTask,
   } from "../../lib/tasks/taskMeta";
+  import { describeRecurrence, parseRecurrence } from "../../lib/tasks/recurrence";
   import { taskSheet } from "../../lib/tasks/taskSheet.svelte";
   import { vaultTasks, type NoteTasks } from "../../lib/tasks/vaultTasks.svelte";
   import { longPressDrag } from "../../lib/tasks/longPressDrag";
@@ -77,7 +79,9 @@
     const key = keyOf(note.noteId, tk);
     justToggled.add(key);
     try {
-      await vaultTasks.editTask(note.noteId, tk, (line) => setTaskChecked(line, !tk.checked));
+      await vaultTasks.editTask(note.noteId, tk, (line) =>
+        toggleTaskLine(line, !tk.checked, toDateStr(new Date())),
+      );
     } catch (e) {
       justToggled.delete(key);
       onError(String(e).includes("task-moved") ? t("tasks.moved") : String(e));
@@ -235,7 +239,7 @@
                   onclick={() => onOpenTask(g.note.noteId, tk.line, tk.raw)}
                 >
                   <span class="task-row-text">{tk.text || "…"}</span>
-                  {#if tk.meta.due || tk.meta.remind}
+                  {#if tk.meta.due || tk.meta.remind || tk.meta.repeat}
                     <span class="task-row-meta">
                       {#if tk.meta.due}
                         <span class="task-row-chip" class:overdue>
@@ -243,6 +247,13 @@
                           {formatShortDate(tk.meta.due, lang, words)}{tk.meta.dueTime
                             ? ` ${tk.meta.dueTime}`
                             : ""}
+                        </span>
+                      {/if}
+                      {#if tk.meta.repeat}
+                        {@const rule = parseRecurrence(tk.meta.repeat)}
+                        <span class="task-row-chip" title={t("tasks.repeat")}>
+                          <Icon name="repeat" size={12} />
+                          {rule ? describeRecurrence(rule, lang) : tk.meta.repeat}
                         </span>
                       {/if}
                       {#if tk.meta.remind}

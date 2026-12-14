@@ -7,6 +7,7 @@ import type {
   AttachmentItemDto,
   BacklinkDto,
   FolderDto,
+  GraphDto,
   LinkReferenceDto,
   LinkRepairResultDto,
   NoteContentDto,
@@ -22,6 +23,7 @@ import type {
   TrashItemDto,
   VaultBackupBundleDto,
   VaultInfoDto,
+  VaultMoveResultDto,
   VaultProfileDto,
 } from "./types";
 
@@ -44,6 +46,9 @@ export interface Commands {
   vault_update_settings: { args: { settings: SettingsDto }; result: void };
   vault_rebuild_index: { args: void; result: RebuildReportDto };
   vault_pick_folder: { args: { title?: string }; result: string | null };
+  vault_move: { args: { path: string }; result: VaultMoveResultDto };
+  vault_cloud_provider: { args: { path: string }; result: string | null };
+  vault_is_vault: { args: { path: string }; result: boolean };
   // Folders
   vault_create_folder: { args: { name: string }; result: string };
   vault_rename_folder: { args: { folder: string; newName: string }; result: string };
@@ -87,6 +92,7 @@ export interface Commands {
   };
   note_get_backlinks: { args: { noteId: string }; result: BacklinkDto[] };
   note_get_outlinks: { args: { noteId: string }; result: OutlinkDto[] };
+  graph_get: { args: void; result: GraphDto };
   note_unlinked_mentions: { args: { noteId: string; title: string }; result: BacklinkDto[] };
   note_suggest_titles: { args: { prefix: string }; result: TitleSuggestionDto[] };
   note_check_link_references: { args: { oldTitle: string }; result: LinkReferenceDto[] };

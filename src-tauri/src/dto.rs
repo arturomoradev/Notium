@@ -9,6 +9,21 @@ pub struct VaultInfoDto {
     pub folders: usize,
     pub opened: bool,
     pub is_first_run: bool,
+    /// The vault the app meant to open but could not reach (folder missing or
+    /// storage permission withdrawn); the private default vault opened instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unavailable_vault: Option<String>,
+}
+
+/// Result of moving the open vault to another folder.
+#[derive(Serialize, Clone, Debug)]
+pub struct VaultMoveResultDto {
+    pub info: VaultInfoDto,
+    pub old_root: String,
+    /// Copied to another drive (true) or renamed in place (false).
+    pub copied: bool,
+    /// False when some file of the original could not be deleted.
+    pub original_removed: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -133,6 +148,23 @@ pub struct OutlinkDto {
     pub target_title: Option<String>,
     pub target_path: Option<String>,
     pub is_resolved: bool,
+}
+
+/// One note in the graph view.
+#[derive(Serialize, Clone, Debug)]
+pub struct GraphNodeDto {
+    pub id: String,
+    pub title: String,
+    pub path: String,
+}
+
+/// The whole vault as a graph: every live note and each resolved note-to-note link once
+/// (attachments, self-links and links to missing notes are left out).
+#[derive(Serialize, Clone, Debug)]
+pub struct GraphDto {
+    pub nodes: Vec<GraphNodeDto>,
+    /// `[source_id, target_id]` pairs.
+    pub edges: Vec<(String, String)>,
 }
 
 #[derive(Serialize, Clone, Debug)]

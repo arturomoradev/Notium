@@ -3,6 +3,7 @@
 // commands.rs `snippet_around`.
 import type {
   BacklinkDto,
+  GraphDto,
   LinkReferenceDto,
   LinkRepairResultDto,
   OutlinkDto,
@@ -114,6 +115,27 @@ export function outlinks(
       };
     })
     .sort((a, b) => a.target_raw.localeCompare(b.target_raw));
+}
+
+/** Every live note and each resolved note-to-note link once (mirrors commands.rs `graph_impl`). */
+export function graph(notes: WebNote[], pathOf: (n: WebNote) => string): GraphDto {
+  const resolve = resolver(notes, pathOf);
+  const seen = new Set<string>();
+  const edges: [string, string][] = [];
+  for (const src of notes) {
+    for (const link of noteLinks(src)) {
+      const target = resolve(link.target);
+      if (!target || target.id === src.id) continue;
+      const key = `${src.id}\u0000${target.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      edges.push([src.id, target.id]);
+    }
+  }
+  const nodes = notes
+    .map((n) => ({ id: n.id, title: titleOf(n), path: pathOf(n) }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  return { nodes, edges };
 }
 
 /** Notes mentioning `title` in plain text without linking to `noteId`. */

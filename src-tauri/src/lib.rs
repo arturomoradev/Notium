@@ -8,6 +8,7 @@ mod state;
 mod sync;
 #[cfg(windows)]
 mod tray;
+mod vault_move;
 #[cfg(windows)]
 mod win_shortcut;
 
@@ -60,6 +61,7 @@ pub fn run() {
         .setup(|app| {
             if let Ok(dir) = app.path().app_data_dir() {
                 sync::init_install_id(&dir);
+                state::init_state_base(&dir);
             }
             let app_state = state::AppState::new();
             #[cfg(target_os = "android")]
@@ -109,6 +111,9 @@ pub fn run() {
             commands::vault_update_settings,
             commands::vault_rebuild_index,
             commands::vault_pick_folder,
+            commands::vault_move,
+            commands::vault_cloud_provider,
+            commands::vault_is_vault,
             commands::vault_create_folder,
             commands::vault_rename_folder,
             commands::vault_delete_folder,
@@ -137,6 +142,7 @@ pub fn run() {
             commands::note_search_fts,
             commands::note_get_backlinks,
             commands::note_get_outlinks,
+            commands::graph_get,
             commands::note_check_link_references,
             commands::note_repair_links,
             commands::note_unlinked_mentions,
