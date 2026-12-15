@@ -7,12 +7,18 @@ import {
   type ToolbarAction,
 } from "../../components/editors/toolbar";
 import { sciCalc } from "../../components/editors/calc/sciCalcStore.svelte";
+import { PROOFREAD_CHANGED, profileLoaded, setSyncedPref, syncedPref } from "../proofread/client";
 
 export type EditorKind = "markdown";
 export type ViewMode = "edit" | "reading";
 
 // Per device, like Obsidian's mobile toolbar: a phone and a PC want different bars.
 const TOOLBAR_KEY = "notium-toolbar";
+// The web has no device of its own: a browser's storage can be wiped, and each
+// browser or computer starts empty. There the bar is kept in the vault (synced
+// writing profile, "prefs" list), with localStorage as the copy read at startup.
+const IS_WEB = Boolean(import.meta.env.VITE_NOTIUM_WEB);
+const WEB_TOOLBAR_PREF = "toolbar.web";
 
 // Commands added to the default bar after a user saved theirs: shown once, before "configure",
 // and remembered so removing them sticks.
@@ -45,14 +51,24 @@ function withNewCommands(ids: string[]): string[] {
   return out;
 }
 
-function loadToolbar(): string[] {
+function parseToolbar(json: string | null | undefined): string[] | null {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(TOOLBAR_KEY) ?? "null");
-    if (Array.isArray(ids)) return withNewCommands(ids.filter((id) => COMMANDS_BY_ID.has(id)));
+    const ids: unknown = JSON.parse(json ?? "null");
+    if (Array.isArray(ids)) return ids.filter((id) => COMMANDS_BY_ID.has(id));
   } catch {
-    // Blocked or corrupt storage: fall back to the default bar.
+    // Corrupt value: treated as missing.
   }
-  return withNewCommands([...DEFAULT_TOOLBAR]);
+  return null;
+}
+
+function loadToolbar(): string[] {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(TOOLBAR_KEY);
+  } catch {
+    // Blocked storage: fall back to the default bar.
+  }
+  return withNewCommands(parseToolbar(saved) ?? [...DEFAULT_TOOLBAR]);
 }
 
 const FULL_WIDTH_KEY = "notium-full-width";
@@ -93,6 +109,10 @@ function loadFullWidth(): boolean {
 }
 
 class EditorStore {
+  constructor() {
+    if (IS_WEB) window.addEventListener(PROOFREAD_CHANGED, this.adoptSyncedToolbar);
+  }
+
   mounted = $state<{ format: EditorKind; handle: EditorHandle } | undefined>(undefined);
   viewMode = $state<ViewMode>("edit");
   toolbarIds = $state<string[]>(loadToolbar());
@@ -155,6 +175,11 @@ class EditorStore {
   }
 
   setToolbar(ids: string[]): void {
+    this.storeToolbar(ids);
+    if (IS_WEB) void setSyncedPref(WEB_TOOLBAR_PREF, JSON.stringify(ids));
+  }
+
+  private storeToolbar(ids: string[]): void {
     this.toolbarIds = ids;
     try {
       localStorage.setItem(TOOLBAR_KEY, JSON.stringify(ids));
@@ -162,6 +187,25 @@ class EditorStore {
       // Blocked storage: the order lasts for this session only.
     }
   }
+
+  /** Web: follow the bar saved in the vault, or save this browser's one there the first time. */
+  adoptSyncedToolbar = (): void => {
+    if (!profileLoaded()) return;
+    const saved = syncedPref(WEB_TOOLBAR_PREF);
+    if (saved === undefined) {
+      let local: string | null = null;
+      try {
+        local = localStorage.getItem(TOOLBAR_KEY);
+      } catch {
+        // Blocked storage: nothing customised here to keep.
+      }
+      if (parseToolbar(local))
+        void setSyncedPref(WEB_TOOLBAR_PREF, JSON.stringify(this.toolbarIds));
+      return;
+    }
+    const ids = parseToolbar(saved);
+    if (ids && JSON.stringify(ids) !== JSON.stringify(this.toolbarIds)) this.storeToolbar(ids);
+  };
 
   mainActions: ToolbarAction[] = $derived(
     this.toolbarIds.map((id) => {

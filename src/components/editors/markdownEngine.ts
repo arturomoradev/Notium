@@ -353,6 +353,14 @@ export function mountMarkdown(
         // Word's shortcuts for the UI language: Ctrl+N / Ctrl+K in Spanish, Ctrl+B / Ctrl+I in English.
         { key: lang === "es" ? "Mod-n" : "Mod-b", run: () => (toggleInline("**"), true) },
         { key: lang === "es" ? "Mod-k" : "Mod-i", run: () => (toggleInline("*"), true) },
+        // In a browser tab Ctrl+N opens a new window before the page sees it (Chrome, Edge and
+        // Firefox reserve it), so the web also takes the English pair in Spanish.
+        ...(import.meta.env.VITE_NOTIUM_WEB && lang === "es"
+          ? [
+              { key: "Mod-b", run: () => (toggleInline("**"), true) },
+              { key: "Mod-i", run: () => (toggleInline("*"), true) },
+            ]
+          : []),
         {
           key: "Tab",
           run: (v) => {

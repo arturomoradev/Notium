@@ -215,6 +215,7 @@ fn profile_list(list: &str) -> Result<notium_core::proofread::profile::List, JsE
         "words" => Ok(List::Words),
         "muted" => Ok(List::Muted),
         "shortcuts" => Ok(List::Shortcuts),
+        "prefs" => Ok(List::Prefs),
         _ => Err(JsError::new(&format!("unknown profile list: {list}"))),
     }
 }

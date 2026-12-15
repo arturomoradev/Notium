@@ -16,9 +16,7 @@ import {
 
 /** Display of every cell: formula results, or the raw text for plain cells. */
 const shown = (grid, locale = "es") =>
-  evaluateTable(grid, locale).map((row, r) =>
-    row.map((cell, c) => (cell.display ?? grid[r][c])),
-  );
+  evaluateTable(grid, locale).map((row, r) => row.map((cell, c) => cell.display ?? grid[r][c]));
 const at = (grid, r, c, locale = "es") => shown(grid, locale)[r][c];
 
 const sales = [
@@ -215,7 +213,7 @@ test("SUMIF, COUNTIF, AVERAGEIF with criteria and wildcards", () => {
     ["pendiente", "x"],
     ['=SUMAR.SI(A2:A5;"pagado";B2:B5)', '=CONTAR.SI(A2:A5;"pend*")'],
     ['=SUMIF(B2:B5;">30")', '=COUNTIF(A2:A5;"<>pagado")'],
-    ['=PROMEDIO.SI(A2:A5;"pagado";B2:B5)', '=CONTAR.SI(B2:B5;100)'],
+    ['=PROMEDIO.SI(A2:A5;"pagado";B2:B5)', "=CONTAR.SI(B2:B5;100)"],
   ];
   const s = shown(g);
   assert.deepEqual(s[5], ["125", "2"]);
@@ -261,9 +259,20 @@ test("named tables are found by their ^name and can be referred to", () => {
   ];
   const tables = collectNamedTables(lines);
   assert.deepEqual([...tables.keys()], ["ventas"]);
-  const grid = [["Concepto", "Valor"], ...lines.slice(9).map((l) => l.split("|").slice(1, -1).map((c) => c.trim()))];
+  const grid = [
+    ["Concepto", "Valor"],
+    ...lines.slice(9).map((l) =>
+      l
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim()),
+    ),
+  ];
   const r = evaluateTable(grid, "es", { tables });
-  assert.deepEqual(r.slice(1).map((row) => row[1].display), ["300", "300", "300", "#REF!"]);
+  assert.deepEqual(
+    r.slice(1).map((row) => row[1].display),
+    ["300", "300", "300", "#REF!"],
+  );
 });
 
 test("references between tables can't loop forever", () => {
@@ -286,7 +295,10 @@ test("inserting and deleting rows keeps formulas on the same cells", () => {
   assert.equal(shiftFormula("=SUM(B2:B4)", row(2, -1), self), "=SUM(B2:B3)");
   assert.equal(shiftFormula("=B3*2", row(2, -1), self), "=#REF!*2");
   // Strings, other tables and function names are left alone.
-  assert.equal(shiftFormula('=IF(B4>0;"B4";ventas!B4)+LOG10(1)', row(1, 1), self), '=IF(B5>0;"B4";ventas!B4)+LOG10(1)');
+  assert.equal(
+    shiftFormula('=IF(B4>0;"B4";ventas!B4)+LOG10(1)', row(1, 1), self),
+    '=IF(B5>0;"B4";ventas!B4)+LOG10(1)',
+  );
   // Columns, including whole-column ranges and $.
   const col = (at, delta) => ({ axis: "col", at, delta });
   assert.equal(shiftFormula("=$C$2+SUM(B:C)", col(1, 1), self), "=$D$2+SUM(C:D)");
@@ -301,7 +313,7 @@ test("dates: TODAY, differences in days, DATE, YEAR/MONTH/DAY", () => {
     ["Inicio", "Fin", "Días"],
     ["01/12/2026", "2026-12-25", "=B2-A2"],
     ["=HOY()", "=A2+30", "=DIAS(B2;A3)"],
-    ["=FECHA(2026;13;1)", "=AÑO(B2)&\"-\"&MES(B2)&\"-\"&DIA(B2)", "=HOY()-A2"],
+    ["=FECHA(2026;13;1)", '=AÑO(B2)&"-"&MES(B2)&"-"&DIA(B2)', "=HOY()-A2"],
   ];
   const s = evaluateTable(g, "es", { today }).map((r) => r.map((c) => c.display));
   assert.equal(s[1][2], "24");
@@ -335,5 +347,7 @@ test("refs of a formula being typed, for highlighting", () => {
     { from: { row: 1, col: 1 }, to: { row: 3, col: 1 } },
     { from: { row: 0, col: 2 }, to: { row: 0, col: 2 } },
   ]);
-  assert.deepEqual(formulaRefs("=A1+ventas!B2+(", "es"), [{ from: { row: 0, col: 0 }, to: { row: 0, col: 0 } }]);
+  assert.deepEqual(formulaRefs("=A1+ventas!B2+(", "es"), [
+    { from: { row: 0, col: 0 }, to: { row: 0, col: 0 } },
+  ]);
 });

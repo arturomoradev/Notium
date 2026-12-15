@@ -204,9 +204,11 @@ export interface WritingProfileDto {
   words?: Record<string, ProfileEntryDto>;
   muted?: Record<string, ProfileEntryDto>;
   shortcuts?: Record<string, ProfileEntryDto>;
+  /** App preferences that follow the vault (`toolbar.web`: the web toolbar, as JSON). */
+  prefs?: Record<string, ProfileEntryDto>;
 }
 
-export type ProfileListName = "words" | "muted" | "shortcuts";
+export type ProfileListName = "words" | "muted" | "shortcuts" | "prefs";
 
 export interface ProfileChangeDto {
   list: ProfileListName;

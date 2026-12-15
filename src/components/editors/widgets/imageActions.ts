@@ -11,8 +11,7 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { ICON_VIEWBOX, icons } from "../../../lib/icons";
-import { pushBackHandler } from "../../../lib/backStack";
+import { showContextMenu, type MenuItem } from "./contextMenu";
 import { openExternal } from "../../../lib/openExternal";
 import { t } from "../../../lib/i18n";
 import { openLightbox, saveFile } from "./blockViewer";
@@ -259,7 +258,7 @@ export function imageElement(
     e.stopPropagation();
     cancelPress();
     // A long press already opened the menu (Android also fires contextmenu for it).
-    if (Date.now() < suppressClickUntil && document.querySelector(".cm-image-menu")) return;
+    if (Date.now() < suppressClickUntil && document.querySelector(".cm-context-menu")) return;
     openMenu(e.clientX, e.clientY);
   });
   wrap.addEventListener("click", (e) => {
@@ -271,83 +270,6 @@ export function imageElement(
   return wrap;
 }
 
-interface MenuItem {
-  icon: string;
-  label: string;
-  run: () => void;
-  danger?: boolean;
-}
-
-let closeOpenMenu: (() => void) | null = null;
-
 function showImageMenu(x: number, y: number, items: MenuItem[]): void {
-  closeOpenMenu?.();
-  const menu = document.createElement("div");
-  menu.className = "cm-image-menu";
-  menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", t("image.menu"));
-  for (const item of items) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.setAttribute("role", "menuitem");
-    if (item.danger) b.classList.add("danger");
-    b.innerHTML = `<svg viewBox="${ICON_VIEWBOX}" width="16" height="16" fill="currentColor" aria-hidden="true">${icons[item.icon] ?? ""}</svg>`;
-    const label = document.createElement("span");
-    label.textContent = item.label;
-    b.append(label);
-    b.addEventListener("mousedown", (e) => e.preventDefault());
-    b.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-      item.run();
-    });
-    menu.append(b);
-  }
-  document.body.append(menu);
-
-  // Keep it on screen.
-  const r = menu.getBoundingClientRect();
-  const left = Math.max(8, Math.min(x, innerWidth - r.width - 8));
-  const top = y + r.height + 8 > innerHeight ? Math.max(8, y - r.height) : y;
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
-  menu.querySelector("button")?.focus({ preventScroll: true });
-
-  const onPointerDown = (e: PointerEvent) => {
-    if (!menu.contains(e.target as Node)) close();
-  };
-  const onKey = (e: KeyboardEvent) => {
-    const buttons = [...menu.querySelectorAll("button")];
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === "Escape") close();
-    else if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length]?.focus();
-    else if (e.key === "ArrowUp") buttons[(i - 1 + buttons.length) % buttons.length]?.focus();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const popBack = pushBackHandler(() => {
-    close();
-    return true;
-  });
-  function close() {
-    if (closeOpenMenu !== close) return;
-    closeOpenMenu = null;
-    menu.remove();
-    document.removeEventListener("pointerdown", onPointerDown, true);
-    window.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("resize", close);
-    window.removeEventListener("scroll", close, true);
-    popBack();
-  }
-  closeOpenMenu = close;
-  // Added after this event finishes, so the press that opened the menu doesn't close it.
-  setTimeout(() => {
-    if (closeOpenMenu !== close) return;
-    document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("scroll", close, true);
-  });
-  window.addEventListener("keydown", onKey, true);
+  showContextMenu(x, y, items, { label: t("image.menu") });
 }

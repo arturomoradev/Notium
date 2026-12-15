@@ -51,6 +51,9 @@ pub enum List {
     Muted,
     /// Text shortcuts: key → `to`, replaced as you type.
     Shortcuts,
+    /// App preferences that follow the vault rather than the browser or
+    /// device (`toolbar.web` → the web client's toolbar, as JSON).
+    Prefs,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,10 +64,14 @@ pub struct Profile {
     pub muted: BTreeMap<String, Entry>,
     #[serde(default)]
     pub shortcuts: BTreeMap<String, Entry>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prefs: BTreeMap<String, Entry>,
 }
 
 /// Longest key or value kept: the profile travels whole in every op.
 const MAX_TEXT: usize = 200;
+/// Longest preference value (a toolbar layout is a JSON list of ids).
+const MAX_PREF: usize = 4000;
 
 impl Profile {
     /// Parse a stored or received profile; anything unreadable is empty.
@@ -91,11 +98,15 @@ impl Profile {
             List::Words => &self.words,
             List::Muted => &self.muted,
             List::Shortcuts => &self.shortcuts,
+            List::Prefs => &self.prefs,
         }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.words.is_empty() && self.muted.is_empty() && self.shortcuts.is_empty()
+        self.words.is_empty()
+            && self.muted.is_empty()
+            && self.shortcuts.is_empty()
+            && self.prefs.is_empty()
     }
 
     /// Copy one entry of `from` (as `set` stored it) into this profile: builds
@@ -112,6 +123,7 @@ impl Profile {
             List::Words => &mut self.words,
             List::Muted => &mut self.muted,
             List::Shortcuts => &mut self.shortcuts,
+            List::Prefs => &mut self.prefs,
         }
     }
 
@@ -120,7 +132,12 @@ impl Profile {
     /// is behind. Returns whether the profile changed.
     pub fn set(&mut self, list: List, key: &str, to: &str, present: bool, mut at: Stamp) -> bool {
         let key = Self::key(list, key);
-        if key.is_empty() || key.len() > MAX_TEXT || to.len() > MAX_TEXT {
+        let max_to = if list == List::Prefs {
+            MAX_PREF
+        } else {
+            MAX_TEXT
+        };
+        if key.is_empty() || key.len() > MAX_TEXT || to.len() > max_to {
             return false;
         }
         let to = if present {
@@ -155,6 +172,7 @@ impl Profile {
             (&mut self.words, &other.words),
             (&mut self.muted, &other.muted),
             (&mut self.shortcuts, &other.shortcuts),
+            (&mut self.prefs, &other.prefs),
         ] {
             for (key, entry) in theirs {
                 if mine.get(key).is_none_or(|m| m.order() < entry.order()) {
@@ -250,6 +268,24 @@ mod tests {
         p.set(List::Shortcuts, "xq", "porque", true, at(3, "pc"));
         assert_eq!(Profile::from_json(&p.to_json()), p);
         assert_eq!(Profile::from_json("no es json"), Profile::default());
+    }
+
+    #[test]
+    fn prefs_hold_long_values_and_last_writer_wins() {
+        let layout = format!("[{}]", vec!["\"bold\""; 100].join(","));
+        assert!(layout.len() > MAX_TEXT);
+        let mut web = Profile::default();
+        assert!(web.set(List::Prefs, "toolbar.web", &layout, true, at(1, "web")));
+        let mut other = Profile::default();
+        assert!(other.set(List::Prefs, "toolbar.web", "[]", true, at(2, "web2")));
+        web.merge(&other);
+        assert_eq!(web.prefs["toolbar.web"].to, "[]");
+        // A profile without prefs still reads, and an empty list is not written.
+        assert_eq!(
+            Profile::default().to_json(),
+            r#"{"words":{},"muted":{},"shortcuts":{}}"#
+        );
+        assert!(!web.is_empty());
     }
 
     fn arb_profile() -> impl Strategy<Value = Profile> {

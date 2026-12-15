@@ -47,6 +47,7 @@ export function setProofreadEnabled(on: boolean): void {
 let profile: WritingProfileDto = {};
 let loading: Promise<void> | null = null;
 let listening = false;
+let loaded = false;
 
 const active = (list: ProfileListName): [string, ProfileEntryDto][] =>
   Object.entries(profile[list] ?? {}).filter(([, e]) => !e.del);
@@ -65,6 +66,20 @@ export function textShortcuts(): Map<string, string> {
   return new Map(active("shortcuts").map(([k, e]) => [k, e.to ?? ""]));
 }
 
+/** A preference synced with the vault (see `ProfileListName` "prefs"), or undefined. */
+export function syncedPref(key: string): string | undefined {
+  const e = profile.prefs?.[key];
+  return e && !e.del ? e.to : undefined;
+}
+
+/** Whether the profile of the open vault has been read (so a missing pref really is missing). */
+export const profileLoaded = (): boolean => loaded;
+
+/** Save a preference in the vault; it reaches the other sessions on the next sync. */
+export function setSyncedPref(key: string, value: string): Promise<void> {
+  return changeProfile([{ list: "prefs", key, to: value, present: true }]);
+}
+
 /** Words and muted rules saved on this device before the profile was synced (phases 1-2). */
 function legacyChanges(): ProfileChangeDto[] {
   const read = (key: string): string[] => {
@@ -81,10 +96,10 @@ function legacyChanges(): ProfileChangeDto[] {
   ];
 }
 
-function adopt(next: WritingProfileDto): void {
+function adopt(next: WritingProfileDto, force = false): void {
   const before = JSON.stringify(profile);
   profile = next;
-  if (JSON.stringify(next) === before) return;
+  if (!force && JSON.stringify(next) === before) return;
   if (worker) void send({ type: "words", words: personalWords() });
   window.dispatchEvent(new Event(PROOFREAD_CHANGED));
 }
@@ -104,7 +119,10 @@ export function reloadWritingProfile(): Promise<void> {
           // Storage unavailable: they are merged again next time, harmlessly.
         }
       }
-      adopt(next);
+      // The first read always announces itself: readers of a missing pref act on it.
+      const first = !loaded;
+      loaded = true;
+      adopt(next, first);
     } catch (e) {
       // No vault open yet: the next reload fills it in.
       console.warn("[proofread] profile unavailable", e);

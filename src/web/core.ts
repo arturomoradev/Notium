@@ -69,7 +69,7 @@ export const rewriteWikilinkTargets = (
 export const mergeMd = (base: string, mine: string, theirs: string): [string, boolean] =>
   parse(wasm.merge_md(base, mine, theirs));
 
-export type ProfileList = "words" | "muted" | "shortcuts";
+export type ProfileList = "words" | "muted" | "shortcuts" | "prefs";
 
 /**
  * Writing profile of the proofreader (notium-core `proofread::profile`):

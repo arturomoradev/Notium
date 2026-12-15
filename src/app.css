@@ -2406,37 +2406,74 @@ textarea,
   width: max-content;
   pointer-events: none;
 }
-.cm-image-menu {
+/* Context menus of images and tables (see widgets/contextMenu.ts): an M3 menu. */
+.cm-context-menu {
   position: fixed;
   z-index: 1100;
   min-width: 200px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   display: grid;
   padding: 4px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 16px;
   box-shadow: var(--shadow);
+  transform-origin: top left;
+  animation: cm-context-in var(--motion-effects-fast, 0.15s) both;
 }
-.cm-image-menu button {
+@keyframes cm-context-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.cm-context-menu button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 12px;
+  min-height: 36px;
+  padding: 6px 12px;
   border: none;
-  border-radius: 6px;
+  border-radius: 10px;
   background: transparent;
   color: var(--text);
   font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
-.cm-image-menu button:hover,
-.cm-image-menu button:focus-visible {
+.cm-context-menu button > svg {
+  flex: none;
+  color: var(--muted);
+}
+.cm-context-menu button > span:first-of-type {
+  flex: 1;
+}
+.cm-context-menu .cm-context-check {
+  display: inline-flex;
+  color: var(--accent-text, var(--accent));
+}
+.cm-context-menu .cm-context-check svg {
+  color: inherit;
+}
+.cm-context-menu button:hover,
+.cm-context-menu button:focus-visible {
   background: var(--panel-2);
   outline: none;
 }
-.cm-image-menu button.danger {
+.cm-context-menu button.danger,
+.cm-context-menu button.danger > svg {
   color: var(--danger);
+}
+.cm-context-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--border);
+}
+:root.is-compact .cm-context-menu button {
+  min-height: 42px;
+  font-size: 14px;
 }
 .cm-wiki-completion {
   position: fixed;
@@ -2665,6 +2702,37 @@ textarea,
 }
 .cm-math-content .katex-display {
   margin: 0;
+}
+/* Live render under a formula whose source is open: same box, no buttons, follows each keystroke. */
+.cm-math-preview {
+  cursor: default;
+  user-select: none;
+}
+.cm-math-block.cm-math-preview {
+  margin-top: 4px;
+}
+.cm-math-preview-empty {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+/* Display formula being edited: its raw lines read as code, with the render right below. */
+.cm-line.cm-math-source {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+/* Inline formula: its raw `$…$` gets a light tint and the render floats just below it. */
+.cm-math-source-inline {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: 4px;
+}
+.cm-tooltip.cm-math-preview-inline {
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  max-width: min(90vw, 640px);
+  overflow-x: auto;
 }
 
 .cm-callout {
@@ -5162,6 +5230,107 @@ button.primary:disabled {
 }
 .cm-rendered-table .cm-cell-editable {
   cursor: text;
+}
+/*
+ * Row/column grips (see widgets/tableHandles.ts). The table sits 8px into its scroll box so
+ * the grips can straddle its top and left borders without being clipped; the box reaches 8px
+ * to the left to keep the table where it was.
+ */
+.cm-table-block > .cm-table-wrap {
+  position: relative;
+  padding: 8px 0 0 8px;
+  margin: -8px 0 0 -8px;
+  width: calc(100% + 8px);
+  max-width: calc(100% + 8px);
+  box-sizing: border-box;
+}
+.cm-table-handle {
+  position: absolute;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+  transition:
+    background var(--motion-effects-fast, 0.15s),
+    color var(--motion-effects-fast, 0.15s);
+}
+.cm-table-handle-col {
+  width: 24px;
+  height: 14px;
+}
+.cm-table-handle-col svg {
+  transform: rotate(90deg);
+}
+.cm-table-handle-row {
+  width: 14px;
+  height: 24px;
+}
+.cm-table-wrap.has-handles .cm-table-handle {
+  display: inline-flex;
+}
+.cm-table-handle:hover,
+.cm-table-wrap.has-band .cm-table-handle {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.cm-table-wrap.is-dragging,
+.cm-table-wrap.is-dragging * {
+  cursor: grabbing !important;
+}
+/* The row or column a menu or a drag acts on. */
+.cm-table-band {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+}
+.cm-table-wrap.has-band .cm-table-band {
+  display: block;
+}
+/* Where a dragged row/column will land. */
+.cm-table-drop {
+  position: absolute;
+  z-index: 2;
+  display: none;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.cm-table-drop.is-col {
+  width: 3px;
+  height: auto;
+  margin: 0 0 0 -1.5px;
+}
+/* Touch: bigger grips, easier to hit with a thumb. */
+@media (pointer: coarse) {
+  .cm-table-block > .cm-table-wrap {
+    padding: 10px 0 0 10px;
+    margin: -10px 0 0 -10px;
+    width: calc(100% + 10px);
+    max-width: calc(100% + 10px);
+  }
+  .cm-table-handle-col {
+    width: 32px;
+    height: 18px;
+  }
+  .cm-table-handle-row {
+    width: 18px;
+    height: 32px;
+  }
 }
 .cm-rendered-table .cm-cell-editable:focus-within {
   outline: 2px solid var(--focus-ring);

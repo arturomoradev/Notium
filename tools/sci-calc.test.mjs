@@ -10,7 +10,9 @@ import {
   moveLeft,
   moveRight,
   moveVertical,
+  keypad,
   noteFormula,
+  noteResultOnly,
   showResult,
 } from "../src/components/editors/calc/sciCalc.ts";
 
@@ -84,6 +86,18 @@ test("note formulas compute the same in the note (radians, no calculator memory)
   assert.equal(noteFormula("\\mathrm{Ans}\\times 2", "10", "es", S, {}, ans), "5\\times 2=10");
   assert.equal(noteFormula("\\arcsin(0{,}5)", "30", "es", S, {}, ans), "\\arcsin(0{,}5)=30^\\circ");
   assert.equal(noteFormula("\\sum_{x=1}^{3}x", "6", "es", S, {}, ans), "\\sum_{x=1}^{3}x=6");
+});
+
+test("SHIFT+INSERT writes only the result", () => {
+  const insertKey = keypad("es").top.find((k) => k.id === "insert");
+  assert.deepEqual(insertKey.base, { label: "INSERT", command: "insertNote" });
+  assert.deepEqual(insertKey.shift, { label: "RESULT", command: "insertResult" });
+  assert.equal(noteResultOnly("3\\times 4", "12", S), "12");
+  assert.equal(noteResultOnly("\\frac{1}{3}", "\\frac{1}{3}", S), "\\frac{1}{3}");
+  // An angle keeps its degree sign, as it does in the full formula.
+  assert.equal(noteResultOnly("\\arcsin(0{,}5)", "30", S), "30^\\circ");
+  assert.equal(noteResultOnly("\\arcsin(0{,}5)", "0{,}52", { ...S, angle: "rad" }), "0{,}52");
+  assert.equal(noteResultOnly("\\sin(\\arcsin(1))", "1", S), "1");
 });
 
 test("up/down move between numerator and denominator", () => {

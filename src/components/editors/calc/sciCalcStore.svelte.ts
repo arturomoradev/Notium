@@ -17,6 +17,7 @@ import {
   moveRight,
   moveVertical,
   noteFormula,
+  noteResultOnly,
   showResult,
   type Action,
   type CalcKey,
@@ -258,6 +259,9 @@ class SciCalcStore {
       case "insertNote":
         this.insertIntoNote(view());
         return;
+      case "insertResult":
+        this.insertIntoNote(view(), true);
+        return;
       case "left":
       case "right":
         if (this.fresh) {
@@ -406,8 +410,11 @@ class SciCalcStore {
     if (this.fresh && this.line.text) this.execute(this.form === "decimal");
   }
 
-  /** Writes `$calculation=result$` at the note's caret (after the formula the caret is in). */
-  insertIntoNote(view: EditorView | undefined): boolean {
+  /**
+   * Writes `$calculation=result$` at the note's caret (after the formula the caret is in).
+   * With `onlyResult` (SHIFT+INSERT) it writes just `$result$`.
+   */
+  insertIntoNote(view: EditorView | undefined, onlyResult = false): boolean {
     if (!view || view.state.readOnly) return false;
     if (!this.fresh || !this.result) {
       if (!this.execute(false)) return false;
@@ -419,16 +426,19 @@ class SciCalcStore {
     if (r.pair) {
       const [a, b] = r.pair.map((x) => showResult(x, true, "decimal", lang, this.settings));
       const deg = this.settings.angle === "deg" ? "^\\circ" : "";
+      const lead = onlyResult ? "" : `$${r.resolved}$: `;
       formula = /Pol/.test(r.resolved)
-        ? `$${r.resolved}$: $r=${a}$, $\\theta=${b}${deg}$`
-        : `$${r.resolved}$: $x=${a}$, $y=${b}$`;
+        ? `${lead}$r=${a}$, $\\theta=${b}${deg}$`
+        : `${lead}$x=${a}$, $y=${b}$`;
     } else {
       // ENG and °′″ are for reading here; the note gets the plain or fraction form.
       const noteResult =
         typeof this.form === "object" || this.form === "dms"
           ? (showResult(r.value, r.inexact, "auto", lang, this.settings) as string)
           : shown;
-      formula = `$${noteFormula(r.resolved, noteResult, lang, this.settings, this.memory, this.ans)}$`;
+      formula = onlyResult
+        ? `$${noteResultOnly(r.resolved, noteResult, this.settings)}$`
+        : `$${noteFormula(r.resolved, noteResult, lang, this.settings, this.memory, this.ans)}$`;
     }
     const state = view.state;
     let at = state.selection.main.head;

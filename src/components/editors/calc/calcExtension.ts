@@ -151,7 +151,10 @@ function tableScope(state: EditorState): Map<string, Quantity> {
       evaluateTable(grid, lang, { name, tables }).forEach((row, r) =>
         row.forEach((cell, c) => {
           if (cell.value.kind === "number") {
-            out.push([tableCellName(name, columnName(c), String(r + 1)), cell.value.value.toString()]);
+            out.push([
+              tableCellName(name, columnName(c), String(r + 1)),
+              cell.value.value.toString(),
+            ]);
           }
         }),
       );

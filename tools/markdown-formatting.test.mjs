@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   editMarkdownTable,
   insertMarkdown,
+  moveMarkdownTableLine,
   isolateMarkdownFrontmatter,
   stitchMarkdownFrontmatter,
   toggleMarkdownPrefix,
@@ -78,7 +79,8 @@ test("Markdown table row/column tools add and remove cells around the cursor", (
 });
 
 // The table the toolbar inserts, inside a note.
-const NOTE = "Intro\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n| 7 | 8 | 9 |\n\nFin";
+const NOTE =
+  "Intro\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n| 7 | 8 | 9 |\n\nFin";
 const at = (doc, text) => doc.indexOf(text) + 1;
 const tableOf = (doc) => doc.split("\n").filter((l) => l.startsWith("|"));
 /** The cell text under the returned caret. */
@@ -139,7 +141,17 @@ test("table tools: columns can be deleted until one is left; caret stays in the 
 test("table tools: chains of operations keep working from the caret they leave", () => {
   let doc = "|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |\n|  |  |  |\n";
   let pos = doc.indexOf("\n| ", 30) + 2; // first body cell, where the toolbar leaves it
-  for (const op of ["add-row", "add-column", "delete-row", "delete-column", "delete-row", "delete-row", "add-column", "delete-column", "delete-row"]) {
+  for (const op of [
+    "add-row",
+    "add-column",
+    "delete-row",
+    "delete-column",
+    "delete-row",
+    "delete-row",
+    "add-column",
+    "delete-column",
+    "delete-row",
+  ]) {
     const e = editMarkdownTable(doc, pos, op);
     assert.ok(e, `${op} should apply`);
     doc = e.doc;
@@ -149,7 +161,8 @@ test("table tools: chains of operations keep working from the caret they leave",
 });
 
 test("table tools: formulas follow the rows and columns they point at", () => {
-  const doc = "| Mes | Importe |\n| --- | --- |\n| Ene | 10 |\n| Feb | 20 |\n| Total | =SUM(B2:B3) |";
+  const doc =
+    "| Mes | Importe |\n| --- | --- |\n| Ene | 10 |\n| Feb | 20 |\n| Total | =SUM(B2:B3) |";
   // Add a row below Feb: the Total grows into it.
   let e = editMarkdownTable(doc, doc.indexOf("Feb") + 1, "add-row");
   assert.ok(e.doc.endsWith("| Total | =SUM(B2:B4) |"), e.doc);
@@ -208,4 +221,90 @@ test("default toolbar keeps its order and every command has a unique id and an a
   );
   for (const id of ["table", "codeblock", "hr", "math-block", "recalc", "footnote"])
     assert.ok(COMMANDS_BY_ID.has(id), id);
+});
+
+test("table menu: add above / left, move, duplicate", () => {
+  let e = editMarkdownTable(NOTE, at(NOTE, "4"), "add-row-above");
+  assert.deepEqual(tableOf(e.doc).slice(2, 5), ["| 1 | 2 | 3 |", "|  |  |  |", "| 4 | 5 | 6 |"]);
+  assert.equal(editMarkdownTable(NOTE, at(NOTE, "A"), "add-row-above"), null);
+  e = editMarkdownTable(NOTE, at(NOTE, "5"), "add-column-left");
+  assert.equal(tableOf(e.doc)[0], "| A |  | B | C |");
+  e = editMarkdownTable(NOTE, at(NOTE, "4"), "move-row-up");
+  assert.deepEqual(tableOf(e.doc).slice(2), ["| 4 | 5 | 6 |", "| 1 | 2 | 3 |", "| 7 | 8 | 9 |"]);
+  assert.equal(cellAtCaret(e), "4");
+  e = editMarkdownTable(NOTE, at(NOTE, "7"), "move-row-down");
+  assert.equal(e, null);
+  e = editMarkdownTable(NOTE, at(NOTE, "B"), "move-column-right");
+  assert.deepEqual(tableOf(e.doc).slice(0, 3), [
+    "| A | C | B |",
+    "| --- | --- | --- |",
+    "| 1 | 3 | 2 |",
+  ]);
+  assert.equal(cellAtCaret(e), "B");
+  assert.equal(editMarkdownTable(NOTE, at(NOTE, "A"), "move-column-left"), null);
+  e = editMarkdownTable(NOTE, at(NOTE, "4"), "duplicate-row");
+  assert.deepEqual(tableOf(e.doc).slice(3, 5), ["| 4 | 5 | 6 |", "| 4 | 5 | 6 |"]);
+  e = editMarkdownTable(NOTE, at(NOTE, "B"), "duplicate-column");
+  assert.equal(tableOf(e.doc)[0], "| A | B | B | C |");
+});
+
+test("table menu: dragging a row or column anywhere", () => {
+  let e = moveMarkdownTableLine(NOTE, at(NOTE, "7"), "row", 1);
+  assert.deepEqual(tableOf(e.doc).slice(2), ["| 7 | 8 | 9 |", "| 1 | 2 | 3 |", "| 4 | 5 | 6 |"]);
+  e = moveMarkdownTableLine(NOTE, at(NOTE, "A"), "col", 2);
+  assert.deepEqual(tableOf(e.doc).slice(0, 3), [
+    "| B | C | A |",
+    "| --- | --- | --- |",
+    "| 2 | 3 | 1 |",
+  ]);
+  assert.equal(moveMarkdownTableLine(NOTE, at(NOTE, "A"), "col", 0), null);
+});
+
+test("table menu: formulas follow the cells when rows and columns move", () => {
+  const doc =
+    "| Item | Precio | Uds | Total |\n| --- | --- | --- | --- |\n| a | 2 | 3 | =B2*C2 |\n| b | 5 | 1 | =B3*C3 |\n| Suma |  |  | =SUM(D2:D3) |";
+  let e = editMarkdownTable(doc, at(doc, "b |"), "move-row-up");
+  assert.deepEqual(tableOf(e.doc).slice(2), [
+    "| b | 5 | 1 | =B2*C2 |",
+    "| a | 2 | 3 | =B3*C3 |",
+    "| Suma |  |  | =SUM(D2:D3) |",
+  ]);
+  e = editMarkdownTable(doc, at(doc, "Precio"), "move-column-right");
+  assert.equal(tableOf(e.doc)[2], "| a | 3 | 2 | =C2*B2 |");
+  // A duplicated row points at its own cells; the total grows to take it in.
+  e = editMarkdownTable(doc, at(doc, "b |"), "duplicate-row");
+  assert.deepEqual(tableOf(e.doc).slice(3), [
+    "| b | 5 | 1 | =B3*C3 |",
+    "| b | 5 | 1 | =B4*C4 |",
+    "| Suma |  |  | =SUM(D2:D4) |",
+  ]);
+});
+
+test("table menu: sort orders body rows by the column, formula results included", () => {
+  const doc = "| N | V |\n| --- | --- |\n| pera | 10 |\n| Ábaco | 2 |\n|  | 7 |\n| zeta | =B3*2 |";
+  let e = editMarkdownTable(doc, at(doc, "N"), "sort-asc");
+  assert.deepEqual(
+    tableOf(e.doc)
+      .slice(2)
+      .map((l) => l.split("|")[1].trim()),
+    ["Ábaco", "pera", "zeta", ""],
+  );
+  e = editMarkdownTable(doc, at(doc, "V"), "sort-desc");
+  // zeta = 2*2 = 4; its reference follows Ábaco to row 5.
+  assert.deepEqual(tableOf(e.doc).slice(2), [
+    "| pera | 10 |",
+    "|  | 7 |",
+    "| zeta | =B5*2 |",
+    "| Ábaco | 2 |",
+  ]);
+  assert.equal(tableOf(e.doc)[0], "| N | V |");
+});
+
+test("table menu: alignment toggles on the delimiter row", () => {
+  let e = editMarkdownTable(NOTE, at(NOTE, "5"), "align-center");
+  assert.equal(tableOf(e.doc)[1], "| --- | :---: | --- |");
+  e = editMarkdownTable(e.doc, e.anchor, "align-right");
+  assert.equal(tableOf(e.doc)[1], "| --- | ---: | --- |");
+  e = editMarkdownTable(e.doc, e.anchor, "align-right");
+  assert.equal(tableOf(e.doc)[1], "| --- | --- | --- |");
 });

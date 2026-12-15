@@ -1,5 +1,11 @@
 import { EditorState, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  showTooltip,
+  type Tooltip,
+} from "@codemirror/view";
 import type { MarkdownViewMode } from "../markdownEngine";
 import { editBlockEffect, editingBlockField, forceDecorationsEffect } from "./caches";
 
@@ -29,7 +35,9 @@ import {
   MarkdownTableWidget,
   type TableWidgetContext,
   MathWidget,
+  MathPreviewWidget,
   MermaidDiagramWidget,
+  fillMathPreview,
 } from "./blockWidgets";
 
 export function addInlineMark(
@@ -142,12 +150,15 @@ export function buildLiveDecorations(
           for (let row = i; row <= last; row++) {
             decos.push(Decoration.line({ class: "cm-code-line" }).range(doc.line(row).from));
           }
+          if (persistent && MATH_LANGS.has(lang)) {
+            decos.push(mathPreview(blockBody(doc, i + 1, last), doc.line(last).to));
+          }
         } else {
           const bodyLines: string[] = [];
           for (let row = i + 1; row < last; row++) bodyLines.push(doc.line(row).text);
           const body = bodyLines.join("\n");
           const blockTo = doc.line(last).to;
-          if (lang === "math" || lang === "latex" || lang === "tex") {
+          if (MATH_LANGS.has(lang)) {
             decos.push(
               Decoration.replace({
                 widget: new MathWidget(start, body, true, blockTo, editable),
@@ -181,7 +192,12 @@ export function buildLiveDecorations(
       let last = i + 1;
       while (last <= doc.lines && !/^\s*\$\$\s*$/.test(doc.line(last).text)) last++;
       if (last <= doc.lines) {
-        if (!(editable && editing?.from === start)) {
+        if (editable && editing?.from === start) {
+          for (let row = i; row <= last; row++) {
+            decos.push(Decoration.line({ class: "cm-math-source" }).range(doc.line(row).from));
+          }
+          decos.push(mathPreview(blockBody(doc, i + 1, last), doc.line(last).to));
+        } else {
           const bodyLines: string[] = [];
           for (let row = i + 1; row < last; row++) bodyLines.push(doc.line(row).text);
           decos.push(
@@ -202,8 +218,17 @@ export function buildLiveDecorations(
       }
     }
 
+    // While being edited, a display formula with its `$$` fences still on the line (even an empty
+    // `$$$$` once everything inside was deleted) keeps its live preview.
+    const editingHere = editable && editing?.from === start;
+    const editedDisplayMath = editingHere ? /^\s*\$\$([^$\n]*)\$\$\s*$/.exec(text) : null;
+    if (editedDisplayMath) {
+      decos.push(Decoration.line({ class: "cm-math-source" }).range(start));
+      decos.push(mathPreview(editedDisplayMath[1], line.to));
+      continue;
+    }
     const singleLineDisplayMath = /^\s*\$\$([^$\n]+)\$\$\s*$/.exec(text);
-    if (singleLineDisplayMath && !(editable && editing?.from === start)) {
+    if (singleLineDisplayMath && !editingHere) {
       decos.push(
         Decoration.replace({
           widget: new MathWidget(start, singleLineDisplayMath[1], true, line.to, editable),
@@ -376,6 +401,7 @@ export function buildLiveDecorations(
     }
 
     const inlineFrom = occupied.length;
+    const inlineMath: [number, number, string][] = [];
     const lineDecosFrom = decos.length;
     // Images stay rendered while the caret touches them (see imageActions).
     const images: [number, number][] = [];
@@ -491,6 +517,7 @@ export function buildLiveDecorations(
       const expr = mathMatch[1];
       if (!expr) continue;
       occupy(localFrom, localTo);
+      inlineMath.push([localFrom, localTo, expr]);
       decos.push(
         Decoration.replace({
           widget: new MathWidget(start + localFrom, expr, false),
@@ -523,11 +550,73 @@ export function buildLiveDecorations(
           if (d.from < d.to && d.from >= start + a && d.to <= start + b) decos.splice(k, 1);
         }
       }
+      // The inline formula under the caret shows raw, with its render floating just below it.
+      for (const [a, b, expr] of inlineMath) {
+        if (col < a || col > b) continue;
+        decos.push(
+          Decoration.mark({ class: "cm-math-source-inline", mathExpr: expr }).range(
+            start + a,
+            start + b,
+          ),
+        );
+      }
     }
   }
 
   decos.sort((a, b) => a.from - b.from || a.to - b.to);
   return Decoration.set(decos, true);
+}
+
+const MATH_LANGS = new Set(["math", "latex", "tex"]);
+
+/** Lines `from..to-1` of the document joined: the body of a fenced or `$$` block. */
+function blockBody(doc: EditorState["doc"], from: number, to: number): string {
+  const lines: string[] = [];
+  for (let row = from; row < to; row++) lines.push(doc.line(row).text);
+  return lines.join("\n");
+}
+
+/** The live render shown below a display formula whose source is open. */
+function mathPreview(expr: string, at: number) {
+  return Decoration.widget({ widget: new MathPreviewWidget(expr), block: true, side: 1 }).range(at);
+}
+
+/** The inline formula the caret is in (its raw `$…$` is showing), from the live decorations. */
+export function inlineMathAt(
+  decos: DecorationSet,
+  head: number,
+): { from: number; to: number; expr: string } | null {
+  let found: { from: number; to: number; expr: string } | null = null;
+  decos.between(head, head, (from, to, deco) => {
+    const expr = (deco.spec as { mathExpr?: string }).mathExpr;
+    if (typeof expr !== "string" || head < from || head > to) return;
+    found = { from, to, expr };
+    return false;
+  });
+  return found;
+}
+
+/** A tooltip under an inline formula being edited, rendering it as it's typed. */
+function inlineMathPreview(field: StateField<DecorationSet>) {
+  return showTooltip.compute([field, "selection"], (state): Tooltip | null => {
+    const sel = state.selection.main;
+    if (!sel.empty) return null;
+    const hit = inlineMathAt(state.field(field), sel.head);
+    if (!hit) return null;
+    return {
+      pos: hit.from,
+      end: hit.to,
+      above: false,
+      arrow: false,
+      create: () => {
+        const dom = document.createElement("div");
+        dom.className = "cm-math-preview cm-math-preview-inline";
+        dom.addEventListener("mousedown", (e) => e.preventDefault());
+        fillMathPreview(dom, hit.expr, false);
+        return { dom };
+      },
+    };
+  });
 }
 
 export function makeLivePreviewField(
@@ -556,5 +645,5 @@ export function makeLivePreviewField(
     },
     provide: (f) => EditorView.decorations.from(f),
   });
-  return [editingBlockField, field, imageProtection(field)];
+  return [editingBlockField, field, imageProtection(field), inlineMathPreview(field)];
 }

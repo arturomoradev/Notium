@@ -232,6 +232,7 @@ export type Command =
   | "exit"
   | "setup"
   | "insertNote"
+  | "insertResult"
   | "optn"
   | "left"
   | "right"
@@ -287,7 +288,12 @@ export function keypad(locale: CalcLocale): { top: CalcKey[]; rows: CalcKey[][] 
       { id: "shift", base: c("SHIFT", "shift"), kind: "mod" },
       { id: "alpha", base: c("ALPHA", "alpha"), kind: "mod" },
       { id: "exit", base: c("EXIT", "exit"), shift: c("SETUP", "setup"), kind: "nav" },
-      { id: "insert", base: c("INSERT", "insertNote"), kind: "exe" },
+      {
+        id: "insert",
+        base: c("INSERT", "insertNote"),
+        shift: c("RESULT", "insertResult"),
+        kind: "exe",
+      },
       { id: "optn", base: c("OPTN", "optn"), kind: "fn" },
       { id: "cube", base: w("x³", "^{3}", true), shift: w("∛", "\\sqrt[3]{@}"), kind: "fn" },
       {
@@ -701,6 +707,18 @@ function closingParen(text: string, open: number): number {
     else if (text[k] === ")" && --depth === 0) return k;
   }
   return -1;
+}
+
+/**
+ * Only the result, for SHIFT+INSERT: `12` rather than `3\cdot 4=12`.
+ * An inverse trig result in degrees keeps its degree sign, as in `noteFormula`.
+ */
+export function noteResultOnly(resolved: string, result: string, settings: Settings): string {
+  const angle =
+    settings.angle === "deg" &&
+    /\\arc(?:sin|cos|tan)/.test(resolved) &&
+    !/\\(?:sin|cos|tan)\(/.test(resolved);
+  return angle ? `${result}^\\circ` : result;
 }
 
 /**

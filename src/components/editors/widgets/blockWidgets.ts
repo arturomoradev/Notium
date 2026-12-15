@@ -15,6 +15,7 @@ import {
   type CellResult,
 } from "../calc/tableCalc";
 import { formulaAssist } from "./tableFormulaAssist";
+import { attachTableHandles } from "./tableHandles";
 import { calloutCollapsedState } from "./caches";
 import { codeLanguageLabel, renderHighlightedCode } from "./codeHighlight";
 import { addEditButton, addViewerActions, openBlockSource } from "./blockViewer";
@@ -203,6 +204,12 @@ export class MarkdownTableWidget extends WidgetType {
     if (this.editable) {
       block.classList.add("cm-table-block");
       addEditButton(block, () => openBlockSource(view, wrap, this.to - this.from));
+      attachTableHandles(view, block, wrap, {
+        commitEdit: () => finishCellEdit?.(true),
+        cellPos: (line, col) => tableCellPos(view, wrap, line, col),
+        rows: () => currentTableRows(view, wrap),
+        editOptions: () => ({ locale: lang, ctx: wrapContext.get(wrap) }),
+      });
     }
     return block;
   }
@@ -229,8 +236,9 @@ export class MarkdownTableWidget extends WidgetType {
   ignoreEvent(event: Event): boolean {
     // Typing and clicks inside a cell belong to the cell, not to CodeMirror.
     return (
-      (event.target as Element | null)?.closest?.("th, td, .cm-block-action, .cm-table-name-box") !=
-      null
+      (event.target as Element | null)?.closest?.(
+        "th, td, .cm-block-action, .cm-table-name-box, .cm-table-handle",
+      ) != null
     );
   }
 }
@@ -286,7 +294,8 @@ function tableNameBox(
     saved = wrapContext.get(wrap)?.name ?? "";
   });
   input.addEventListener("input", () => {
-    const clean = cleanTableName(input.value.replace(/^\s+/, "")) + (/\s$/.test(input.value) ? "_" : "");
+    const clean =
+      cleanTableName(input.value.replace(/^\s+/, "")) + (/\s$/.test(input.value) ? "_" : "");
     if (clean !== input.value) input.value = clean;
     sizeNameInput(input);
   });
@@ -316,7 +325,14 @@ function tableNameBox(
 function renameTable(view: EditorView, wrap: HTMLElement, from: string, to: string): void {
   const doc = view.state.doc;
   let last = doc.lineAt(view.posAtDOM(wrap)).number;
-  while (last < doc.lines && doc.line(last + 1).text.trimStart().startsWith("|")) last++;
+  while (
+    last < doc.lines &&
+    doc
+      .line(last + 1)
+      .text.trimStart()
+      .startsWith("|")
+  )
+    last++;
   const end = doc.line(last).to;
   let nameLine: { from: number; to: number } | null = null;
   for (const n of [last + 1, last + 2]) {
@@ -374,6 +390,22 @@ function locateCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement) {
   const line = view.state.doc.line(lineNo);
   const range = tableCellRanges(line.text)[Number(cell.dataset.col)];
   return range ? { line, range } : null;
+}
+
+/** A position inside cell (`line` of the table, `col`), for the row/column actions. */
+function tableCellPos(
+  view: EditorView,
+  wrap: HTMLElement,
+  line: number,
+  col: number,
+): number | null {
+  const doc = view.state.doc;
+  const n = doc.lineAt(view.posAtDOM(wrap)).number + line;
+  if (n > doc.lines) return null;
+  const at = doc.line(n);
+  const ranges = tableCellRanges(at.text);
+  const range = ranges[Math.min(col, ranges.length - 1)];
+  return range ? Math.min(at.from + range[0] + 1, at.to) : null;
 }
 
 /** The table's lines as they are now in the document. */
@@ -467,7 +499,9 @@ function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void 
   const original = cellText(at.line.text, at.range);
   // The editor's caret follows the cell being edited, so the table buttons always know which
   // cell (row, column) they act on, also after the cell is closed.
-  view.dispatch({ selection: { anchor: Math.min(at.line.from + at.range[0] + 1, view.state.doc.length) } });
+  view.dispatch({
+    selection: { anchor: Math.min(at.line.from + at.range[0] + 1, view.state.doc.length) },
+  });
   // Wraps like the rendered cell and grows with its text, so long cells stay fully visible.
   const input = document.createElement("textarea");
   input.className = "cm-cell-input";
@@ -506,7 +540,11 @@ function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void 
     const from = now.line.from + now.range[0];
     if (commit && text !== saved) {
       view.dispatch({
-        changes: { from, to: now.line.from + now.range[1], insert: ` ${text.replace(/(?<!\\)\|/g, "\\|")} ` },
+        changes: {
+          from,
+          to: now.line.from + now.range[1],
+          insert: ` ${text.replace(/(?<!\\)\|/g, "\\|")} `,
+        },
         userEvent: "input",
       });
     }
@@ -654,6 +692,45 @@ export class MathWidget extends WidgetType {
   ignoreEvent(): boolean {
     return false;
   }
+}
+
+/**
+ * The rendered formula under its raw source while it's being edited: it follows every keystroke,
+ * so the code is on top and the result below, like the screenshot Arturo asked for.
+ */
+export class MathPreviewWidget extends WidgetType {
+  constructor(private readonly expr: string) {
+    super();
+  }
+  eq(other: MathPreviewWidget): boolean {
+    return other.expr === this.expr;
+  }
+  toDOM(): HTMLElement {
+    const el = document.createElement("div");
+    el.className = "cm-math-block cm-math-preview";
+    el.setAttribute("aria-live", "polite");
+    fillMathPreview(el, this.expr, true);
+    // A tap on the preview keeps the caret in the source instead of closing the edit.
+    el.addEventListener("mousedown", (e) => e.preventDefault());
+    return blockGap(el);
+  }
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** Renders `expr` into a live preview box; an empty formula shows a hint instead of nothing. */
+export function fillMathPreview(el: HTMLElement, expr: string, displayMode: boolean): void {
+  if (!expr.trim()) {
+    el.classList.add("cm-math-preview-empty");
+    el.textContent = t("block.formulaPreviewEmpty");
+    return;
+  }
+  el.classList.remove("cm-math-preview-empty");
+  const content = document.createElement("span");
+  content.className = "cm-math-content";
+  content.innerHTML = renderLatexToHtml(expr, displayMode);
+  el.replaceChildren(content);
 }
 
 export const CALLOUT_META: Record<string, { icon: string; label: string; kind: string }> = {

@@ -847,7 +847,10 @@ class Scope {
     switch (op) {
       case "+":
         // A date plus days is a date; two dates added make no date.
-        return num(x.plus(y), fa?.date && fb?.date ? undefined : fa?.date ? fa : fb?.date ? fb : mergeFmt(fa, fb));
+        return num(
+          x.plus(y),
+          fa?.date && fb?.date ? undefined : fa?.date ? fa : fb?.date ? fb : mergeFmt(fa, fb),
+        );
       case "-":
         // A date minus a date is a number of days.
         if (fa?.date && fb?.date) return num(x.minus(y));
@@ -1105,7 +1108,10 @@ class Scope {
       }
       case "TODAY":
         need(0);
-        return num(new D(this.book.todaySerial()), { ...PLAIN, date: this.book.dateStyle(this.key) });
+        return num(new D(this.book.todaySerial()), {
+          ...PLAIN,
+          date: this.book.dateStyle(this.key),
+        });
       case "DATE": {
         need(3);
         const [y, m, d] = [n(0), n(1), n(2)].map((x) => x.trunc().toNumber());
@@ -1216,7 +1222,11 @@ export function evaluateTable(
   // A table without numbers of its own (a summary of other tables) shows them in their style.
   let locale = appLocale;
   if (!tableLocaleVote(grid) && ctx.tables?.size) {
-    const used = grid.flat().join(" ").match(/[\p{L}_][\p{L}\p{N}_]*(?=!)/gu) ?? [];
+    const used =
+      grid
+        .flat()
+        .join(" ")
+        .match(/[\p{L}_][\p{L}\p{N}_]*(?=!)/gu) ?? [];
     for (const name of used) {
       const other = ctx.tables.get(name.toLowerCase());
       const vote = other && tableLocaleVote(other);
@@ -1395,4 +1405,139 @@ export function formulaRefs(formula: string, locale: CalcLocale): { from: Ref; t
     else if (t.t === "range" && !t.table) out.push({ from: t.from, to: t.to });
   }
   return out;
+}
+
+/** Calls `fn` for each reference to this table's cells in a formula; strings and `other!B2` are skipped. */
+function rewriteRefs(
+  formula: string,
+  fn: {
+    cell: (c$: string, col: number, r$: string, row: number) => string;
+    range: (a: Ref, b: Ref, marks: [string, string, string, string]) => string;
+    cols: (c0: number, c1: number, marks: [string, string]) => string;
+  },
+): string {
+  return formula.replace(
+    SHIFT_RE,
+    (
+      whole: string,
+      table: string | undefined,
+      c1$: string,
+      c1: string,
+      r1$: string,
+      r1: string,
+      c2$: string | undefined,
+      c2: string | undefined,
+      r2$: string | undefined,
+      r2: string | undefined,
+      ctable: string | undefined,
+      cc1$: string | undefined,
+      cc1: string | undefined,
+      cc2$: string | undefined,
+      cc2: string | undefined,
+      offset: number,
+      str: string,
+    ) => {
+      if (whole.startsWith('"') || table || ctable) return whole;
+      const before = str[offset - 1];
+      if (before && /[\p{L}\p{N}_.!]/u.test(before)) return whole;
+      if (cc1 !== undefined) return fn.cols(columnIndex(cc1), columnIndex(cc2!), [cc1$!, cc2$!]);
+      const a = { col: columnIndex(c1), row: Number(r1) - 1 };
+      if (c2 === undefined) return fn.cell(c1$, a.col, r1$, a.row);
+      const b = { col: columnIndex(c2), row: Number(r2) - 1 };
+      return fn.range(a, b, [c1$, r1$, c2$!, r2$!]);
+    },
+  );
+}
+
+const refText = (c$: string, col: number, r$: string, row: number) =>
+  `${c$}${columnName(col)}${r$}${row + 1}`;
+
+/**
+ * Keeps a formula pointing at the same cells after the rows (or columns) of its table are
+ * reordered: moved by dragging, moved one step, or sorted. `newIndex[old]` is where each row
+ * (column) went. A range follows its cells while they stay together; a range whose cells got
+ * split up keeps its place, as it can't follow them all.
+ */
+export function remapFormula(
+  formula: string,
+  axis: "row" | "col",
+  newIndex: readonly number[],
+): string {
+  if (!isFormula(formula)) return formula;
+  const to = (i: number) => newIndex[i] ?? i;
+  const span = (lo: number, hi: number): [number, number] => {
+    const mapped: number[] = [];
+    for (let i = lo; i <= hi; i++) mapped.push(to(i));
+    const min = Math.min(...mapped);
+    const max = Math.max(...mapped);
+    return max - min === hi - lo ? [min, max] : [lo, hi];
+  };
+  return rewriteRefs(formula, {
+    cell: (c$, col, r$, row) =>
+      axis === "row" ? refText(c$, col, r$, to(row)) : refText(c$, to(col), r$, row),
+    range: (a, b, [c1$, r1$, c2$, r2$]) => {
+      if (axis === "row") {
+        const [lo, hi] = span(Math.min(a.row, b.row), Math.max(a.row, b.row));
+        return `${refText(c1$, a.col, r1$, lo)}:${refText(c2$, b.col, r2$, hi)}`;
+      }
+      const [lo, hi] = span(Math.min(a.col, b.col), Math.max(a.col, b.col));
+      return `${refText(c1$, lo, r1$, a.row)}:${refText(c2$, hi, r2$, b.row)}`;
+    },
+    cols: (c0, c1, [m0, m1]) => {
+      if (axis === "row") return `${m0}${columnName(c0)}:${m1}${columnName(c1)}`;
+      const [lo, hi] = span(Math.min(c0, c1), Math.max(c0, c1));
+      return `${m0}${columnName(lo)}:${m1}${columnName(hi)}`;
+    },
+  });
+}
+
+/**
+ * A formula copied `by` rows (or columns) away, as a spreadsheet pastes it: relative references
+ * move along, `$`-anchored ones stay. A reference pushed off the table becomes `#REF!`.
+ */
+export function offsetFormula(formula: string, axis: "row" | "col", by: number): string {
+  if (!isFormula(formula) || by === 0) return formula;
+  const move = (i: number, anchored: string) => (anchored ? i : i + by);
+  return rewriteRefs(formula, {
+    cell: (c$, col, r$, row) => {
+      const r = axis === "row" ? move(row, r$) : row;
+      const c = axis === "col" ? move(col, c$) : col;
+      return r < 0 || c < 0 ? "#REF!" : refText(c$, c, r$, r);
+    },
+    range: (a, b, [c1$, r1$, c2$, r2$]) => {
+      const ar = axis === "row" ? move(a.row, r1$) : a.row;
+      const br = axis === "row" ? move(b.row, r2$) : b.row;
+      const ac = axis === "col" ? move(a.col, c1$) : a.col;
+      const bc = axis === "col" ? move(b.col, c2$) : b.col;
+      if (Math.min(ar, br, ac, bc) < 0) return "#REF!";
+      return `${refText(c1$, ac, r1$, ar)}:${refText(c2$, bc, r2$, br)}`;
+    },
+    cols: (c0, c1, [m0, m1]) => {
+      if (axis === "row") return `${m0}${columnName(c0)}:${m1}${columnName(c1)}`;
+      const a = move(c0, m0);
+      const b = move(c1, m1);
+      return Math.min(a, b) < 0 ? "#REF!" : `${m0}${columnName(a)}:${m1}${columnName(b)}`;
+    },
+  });
+}
+
+/**
+ * Orders two evaluated cells for "Sort A to Z": numbers (and dates) by value before text,
+ * text in the language's alphabetical order (`2` before `10`), empty cells always last.
+ * `desc` reverses everything but the empty cells.
+ */
+export function compareCellValues(a: CellValue, b: CellValue, desc = false, locale = "es"): number {
+  const empty = (v: CellValue) => v.kind === "empty" || (v.kind === "text" && v.text.trim() === "");
+  if (empty(a) || empty(b)) return empty(a) === empty(b) ? 0 : empty(a) ? 1 : -1;
+  const rank = (v: CellValue) =>
+    v.kind === "number" ? 0 : v.kind === "text" ? 1 : v.kind === "bool" ? 2 : 3;
+  let out = rank(a) - rank(b);
+  if (out === 0) {
+    if (a.kind === "number" && b.kind === "number") out = a.value.cmp(b.value);
+    else if (a.kind === "text" && b.kind === "text") {
+      out = a.text.localeCompare(b.text, locale, { numeric: true, sensitivity: "base" });
+    } else if (a.kind === "bool" && b.kind === "bool") out = Number(a.value) - Number(b.value);
+    else if (a.kind === "error" && b.kind === "error") out = a.error.localeCompare(b.error);
+  }
+  return desc ? -out : out;
 }
