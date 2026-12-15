@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use notium_core::extract::EditorKind;
+use notium_core::proofread::profile::{List as ProfileList, Profile, Stamp, PROFILE_OP_ID};
 use notium_core::sync::{self, ApplyOutcome, Op};
 pub use notium_core::sync::{
     is_safe_attachment_rel_path, normalize_vault_id, INLINE_CONTENT_MAX, MAX_BLOB_BYTES,
@@ -802,6 +803,91 @@ fn journal_folder_changes(h: &mut VaultHandle, device_id: &str) -> Result<(), Co
     save_synced_folders(h, &local)
 }
 
+/// The writing profile of the proofreader (notium-core `proofread::profile`)
+/// rides the journal too, on note id `profile:writing`. Each op carries only
+/// the entries that changed: merging is a join, so any order of ops gives the
+/// same profile on every device.
+pub const PROFILE_OP_PREFIX: &str = "profile:";
+const WRITING_PROFILE_META: &str = "writing_profile";
+
+pub fn load_writing_profile(h: &VaultHandle) -> Result<Profile, CommandError> {
+    let raw = h.sync.get_meta(WRITING_PROFILE_META).map_err(sql_err)?;
+    Ok(raw.as_deref().map(Profile::from_json).unwrap_or_default())
+}
+
+fn save_writing_profile(h: &mut VaultHandle, profile: &Profile) -> Result<(), CommandError> {
+    h.sync
+        .set_meta(WRITING_PROFILE_META, &profile.to_json())
+        .map_err(sql_err)
+}
+
+/// One change to the writing profile, as the editor or Settings ask for it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ProfileChange {
+    pub list: ProfileList,
+    pub key: String,
+    #[serde(default)]
+    pub to: String,
+    pub present: bool,
+}
+
+/// Apply local changes to the writing profile and journal the changed entries.
+/// Returns the whole profile and whether anything changed.
+pub fn change_writing_profile(
+    h: &mut VaultHandle,
+    device_id: &str,
+    changes: &[ProfileChange],
+) -> Result<(Profile, bool), CommandError> {
+    let mut profile = load_writing_profile(h)?;
+    let now = vault::now_secs();
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(now * 1000);
+    let mut delta = Profile::default();
+    for c in changes {
+        let at = Stamp {
+            ms,
+            dev: device_id.to_string(),
+        };
+        if profile.set(c.list, &c.key, &c.to, c.present, at) {
+            delta.copy_entry(&profile, c.list, &c.key);
+        }
+    }
+    if delta.is_empty() {
+        return Ok((profile, false));
+    }
+    save_writing_profile(h, &profile)?;
+    let hlc = h.sync.tick_hlc(now).map_err(sql_err)?;
+    let op = sync::local_create_op(
+        device_id,
+        PROFILE_OP_ID,
+        delta.to_json().into_bytes(),
+        hlc,
+        now,
+    );
+    h.sync.append_journal(&op).map_err(sql_err)?;
+    Ok((profile, true))
+}
+
+/// Merge a remote profile op into the stored profile. Unknown `profile:` ids
+/// (a later version's) are skipped.
+fn apply_profile_op(h: &mut VaultHandle, op: &Op) -> Result<bool, CommandError> {
+    if op.note_id != PROFILE_OP_ID || op.kind == sync::OpKind::Delete {
+        return Ok(false);
+    }
+    let Some(content) = &op.content else {
+        return Ok(false);
+    };
+    let theirs = Profile::from_json(&String::from_utf8_lossy(content));
+    let mut profile = load_writing_profile(h)?;
+    if !profile.merge(&theirs) {
+        return Ok(false);
+    }
+    save_writing_profile(h, &profile)?;
+    Ok(true)
+}
+
 /// Apply a remote folder op. A delete removes the folder only when it is empty:
 /// notes still in it here keep it, and the next diff announces it again.
 fn apply_folder_op(h: &mut VaultHandle, folder: &str, delete: bool) -> Result<bool, CommandError> {
@@ -960,6 +1046,7 @@ fn coalesce_save_chains(ops: Vec<Op>) -> (Vec<Op>, Vec<Op>) {
             && !op.purge
             && op.content.is_some()
             && !op.note_id.starts_with(FOLDER_OP_PREFIX)
+            && !op.note_id.starts_with(PROFILE_OP_PREFIX)
     };
     let mut out: Vec<Op> = Vec::with_capacity(ops.len());
     let mut absorbed = Vec::new();
@@ -1003,6 +1090,14 @@ fn apply_one(h: &mut VaultHandle, op: &Op, device_id: &str) -> Result<Applied, C
     };
     if let Some(folder) = op.note_id.strip_prefix(FOLDER_OP_PREFIX) {
         let changed = apply_folder_op(h, folder, op.kind == sync::OpKind::Delete)?;
+        return Ok(Applied {
+            pulled: changed,
+            changed,
+            conflict: false,
+        });
+    }
+    if op.note_id.starts_with(PROFILE_OP_PREFIX) {
+        let changed = apply_profile_op(h, op)?;
         return Ok(Applied {
             pulled: changed,
             changed,
@@ -2093,6 +2188,66 @@ mod tests {
         apply_pulled_ops(&mut b, &deletes, "dev_b").unwrap();
         assert!(!sub.exists());
         assert!(b.vault.abs("notes/markdown/Vacía").is_dir());
+    }
+
+    #[test]
+    fn writing_profile_syncs_without_becoming_a_note() {
+        use notium_core::proofread::profile::List;
+        let (_a, mut a) = temp_vault();
+        let (_b, mut b) = temp_vault();
+        let change = |list, key: &str, to: &str, present| ProfileChange {
+            list,
+            key: key.into(),
+            to: to.into(),
+            present,
+        };
+        let (_, changed) = change_writing_profile(
+            &mut a,
+            "dev_a",
+            &[
+                change(List::Words, "Notium", "", true),
+                change(List::Shortcuts, "q", "que", true),
+            ],
+        )
+        .unwrap();
+        assert!(changed);
+        // The same change again journals nothing.
+        let (_, again) =
+            change_writing_profile(&mut a, "dev_a", &[change(List::Words, "notium", "", true)])
+                .unwrap();
+        assert!(!again);
+        let ops = a.sync.get_unpushed_ops().unwrap();
+        assert_eq!(ops.len(), 1);
+        assert_eq!(ops[0].note_id, PROFILE_OP_ID);
+
+        // B removes a rule meanwhile; both changes survive.
+        change_writing_profile(&mut b, "dev_b", &[change(List::Muted, "spell", "", true)]).unwrap();
+        let (_, _, changed) = apply_pulled_ops(&mut b, &ops, "dev_b").unwrap();
+        assert!(changed);
+        let p = load_writing_profile(&b).unwrap();
+        assert_eq!(p.active(List::Words), vec!["notium"]);
+        assert_eq!(p.shortcuts["q"].to, "que");
+        assert_eq!(p.active(List::Muted), vec!["spell"]);
+        assert!(
+            b.index.list_notes().unwrap().is_empty(),
+            "no note was created"
+        );
+
+        // A removal travels as only the changed entry.
+        a.sync
+            .mark_ops_synced(&ops.iter().map(|o| o.op_id.as_str()).collect::<Vec<_>>())
+            .unwrap();
+        change_writing_profile(&mut a, "dev_a", &[change(List::Words, "Notium", "", false)])
+            .unwrap();
+        let ops = a.sync.get_unpushed_ops().unwrap();
+        let delta =
+            Profile::from_json(std::str::from_utf8(ops[0].content.as_ref().unwrap()).unwrap());
+        assert!(delta.shortcuts.is_empty() && delta.words.len() == 1);
+        apply_pulled_ops(&mut b, &ops, "dev_b").unwrap();
+        assert!(load_writing_profile(&b)
+            .unwrap()
+            .active(List::Words)
+            .is_empty());
     }
 
     #[test]

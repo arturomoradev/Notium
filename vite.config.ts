@@ -31,6 +31,8 @@ export default defineConfig({
   },
   // Expose TAURI_ENV_* (platform, arch, debug…) to the app via import.meta.env.
   envPrefix: ["VITE_", "TAURI_ENV_*"],
+  // The spell checker worker (src/lib/proofread/worker.ts) is an ES module.
+  worker: { format: "es" },
   build: {
     // Tauri renders with Chromium on Windows (WebView2) and Android (System
     // WebView), and with WebKit on macOS, iOS and Linux.

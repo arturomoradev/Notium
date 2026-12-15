@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-proofread-profile-change"
+description = "Enables the proofread_profile_change command without any pre-configured scope."
+commands.allow = ["proofread_profile_change"]
+
+[[permission]]
+identifier = "deny-proofread-profile-change"
+description = "Denies the proofread_profile_change command without any pre-configured scope."
+commands.deny = ["proofread_profile_change"]

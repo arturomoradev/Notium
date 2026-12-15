@@ -36,6 +36,7 @@ uuid = { version = "1", features = ["v7"], optional = true }
 thiserror = "2"
 # NFC file names (already in the app through Tauri; the web uses String.normalize).
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"], optional = true }
+spellbook = "0.4"
 
 # Desktop-only filesystem watcher (Android and iOS use resume-reconcile instead).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

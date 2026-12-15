@@ -21,6 +21,8 @@ export default defineConfig({
     // `npm run dev:web` expects `wrangler dev` on 8787 (server/cloudflare-sync).
     proxy: { "/sync": "http://127.0.0.1:8787" },
   },
+  // The spell checker worker (src/lib/proofread/worker.ts) is an ES module.
+  worker: { format: "es" },
   build: {
     outDir: "../dist-web",
     emptyOutDir: true,

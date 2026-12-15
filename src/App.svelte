@@ -69,6 +69,7 @@
   import { lang, t } from "./lib/i18n";
   import { exitFade } from "./lib/motion";
   import { openNoteExport } from "./lib/export/exportView";
+  import { reloadWritingProfile } from "./lib/proofread/client";
 
   // Docked desktop layout vs. the compact phone-style UI (see lib/layout).
   const isDesktop = $derived(!layout.compact);
@@ -154,6 +155,11 @@
     panelOpen = false;
   });
 
+  // The proofreader's writing profile (dictionary, rules, text shortcuts) is per vault.
+  $effect(() => {
+    if (vault?.root) void reloadWritingProfile();
+  });
+
   // Android draws the caret/selection handles above all web content, so a focused
   // editor would poke its handle through an overlay drawer: drop focus when one opens.
   $effect(() => {
@@ -225,7 +231,12 @@
     if (paletteOpen || settingsOpen || trashOpen || vaultModalOpen || attachmentMenu) return;
     if (taskSheet.request) return;
     const targetEl = e.target instanceof Element ? e.target : null;
-    if (targetEl?.closest(".format-pill, .sci-calc, .menu-popover, .cm-wiki-completion")) return;
+    if (
+      targetEl?.closest(
+        ".format-pill, .sci-calc, .menu-popover, .cm-wiki-completion, .cm-proofread-menu",
+      )
+    )
+      return;
     if (isHorizontallyScrollable(targetEl)) return;
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;

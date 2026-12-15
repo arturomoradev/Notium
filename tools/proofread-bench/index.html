@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notium · prueba del corrector (fase 0)</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        margin: 1.5rem;
+        max-width: 40rem;
+        background: #1c1c1c;
+        color: #ddd;
+      }
+      button {
+        font: inherit;
+        padding: 0.6rem 1.2rem;
+        border-radius: 8px;
+        border: 0;
+        background: #8a5cf5;
+        color: #fff;
+      }
+      pre {
+        background: #282828;
+        padding: 1rem;
+        border-radius: 8px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Prueba del corrector (fase 0)</h1>
+    <p>
+      Carga el motor y los diccionarios de español e inglés en segundo plano y mide cuánto tarda en
+      revisar una nota larga.
+    </p>
+    <button id="run">Ejecutar prueba</button>
+    <pre id="out">Pulsa el botón.</pre>
+    <script type="module">
+      const out = document.getElementById("out");
+      const para =
+        "Ayer estuve trabajando en el proyecto y me di cuenta de que el corrector no funcionava bien con las palabras en inglés como deploy o frontend. Tambien vi que algunas tildes faltaban en palabras como accion, cancion y despues. Hay que revisar todo antes del lanzamiento, porque si no, los usuarios lo notarán enseguida.";
+      const text = Array.from({ length: 200 }, () => para).join("\n\n");
+      const fmt = (o) =>
+        JSON.stringify(o, (k, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v), 2);
+      const run = () => {
+        out.textContent = "Cargando…";
+        const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+        const results = { userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency };
+        w.onmessage = ({ data }) => {
+          if (data.type === "error") return (out.textContent = "Error: " + data.message);
+          results[data.type] = data.result;
+          if (data.type === "load") w.postMessage({ type: "bench", text });
+          else {
+            out.textContent = fmt(results);
+            window.__benchResults = results;
+            fetch("/__results", { method: "POST", body: JSON.stringify(results) }).catch(() => {});
+            w.terminate();
+          }
+        };
+        w.postMessage({ type: "load" });
+      };
+      document.getElementById("run").onclick = run;
+      if (new URLSearchParams(location.search).has("auto")) run();
+    </script>
+  </body>
+</html>

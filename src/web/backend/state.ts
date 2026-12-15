@@ -67,10 +67,16 @@ export interface VaultState {
   pathStamps: Record<string, string>;
   /** Folders announced by devices (path under notes/markdown); absent in older saved states. */
   folders?: Record<string, true>;
+  /** Proofreader writing profile (JSON, notium-core `proofread::profile`); absent in older saved states. */
+  profile?: string;
 }
 
 /** Same as the devices' `FOLDER_OP_PREFIX`: folder ops carry no content. */
 export const FOLDER_OP_PREFIX = "folder:";
+
+/** Same as the devices' `PROFILE_OP_PREFIX`: never a note, merged into `profile`. */
+export const PROFILE_OP_PREFIX = "profile:";
+export const PROFILE_OP_ID = "profile:writing";
 
 export const emptyState = (): VaultState => ({
   cursor: "0",
@@ -117,6 +123,17 @@ export function applyRemote(state: VaultState, ops: WireOp[], deviceId: string):
     const note = state.notes[op.note_id];
     if (op.hlc.ts > state.clock.ts && op.hlc.ts <= nowSecs() + MAX_CLOCK_SKEW_SECS) {
       state.clock = { ...op.hlc };
+    }
+    if (op.note_id.startsWith(PROFILE_OP_PREFIX)) {
+      if (op.note_id === PROFILE_OP_ID && kind !== "delete" && op.content) {
+        const before = state.profile ?? "{}";
+        const merged = core.profileMerge(before, utf8.decode(new Uint8Array(op.content)));
+        if (merged !== before) {
+          state.profile = merged;
+          changed.push(op.note_id);
+        }
+      }
+      continue;
     }
     if (op.note_id.startsWith(FOLDER_OP_PREFIX)) {
       const folder = op.note_id.slice(FOLDER_OP_PREFIX.length).normalize("NFC");
@@ -249,6 +266,41 @@ export function folderOp(
   state.folders ??= {};
   if (kind === "delete") delete state.folders[folder];
   else state.folders[folder] = true;
+}
+
+/** Change the writing profile and queue the changed entry like `localOp`. Returns whether it changed. */
+export function profileOp(
+  state: VaultState,
+  deviceId: string,
+  list: core.ProfileList,
+  key: string,
+  to: string,
+  present: boolean,
+): boolean {
+  const { profile, delta } = core.profileSet(
+    state.profile ?? "{}",
+    list,
+    key,
+    to,
+    present,
+    Date.now(),
+    deviceId,
+  );
+  if (delta === null) return false;
+  state.profile = profile;
+  state.clock = tick(state.clock);
+  state.pending.push({
+    op_id: `op_web${crypto.randomUUID().replaceAll("-", "")}`,
+    device_id: deviceId,
+    note_id: PROFILE_OP_ID,
+    kind: "create",
+    base_rev: 0,
+    new_rev: 0,
+    content: Array.from(encoder.encode(delta)),
+    hlc: state.clock,
+    ts: state.clock.ts,
+  });
+  return true;
 }
 
 /** Frontmatter block (with delimiters) and body, split like the native app. */

@@ -33,6 +33,8 @@ fn main() {
             "note_create",
             "note_read",
             "note_save",
+            "proofread_profile_get",
+            "proofread_profile_change",
             "note_set_kind",
             "note_rename",
             "note_move",

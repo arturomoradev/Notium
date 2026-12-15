@@ -13,11 +13,13 @@ import type {
   NoteContentDto,
   NoteSummaryDto,
   OutlinkDto,
+  ProfileChangeDto,
   RebuildReportDto,
   SaveResultDto,
   SearchHitDto,
   SettingsDto,
   SyncConfigDto,
+  WritingProfileDto,
   SyncStatusDto,
   TitleSuggestionDto,
   TrashItemDto,
@@ -97,6 +99,9 @@ export interface Commands {
   note_suggest_titles: { args: { prefix: string }; result: TitleSuggestionDto[] };
   note_check_link_references: { args: { oldTitle: string }; result: LinkReferenceDto[] };
   note_repair_links: { args: { oldTitle: string; newTitle: string }; result: LinkRepairResultDto };
+  // Proofreader writing profile, synced (docs/SPELLCHECK_PLAN.md §4)
+  proofread_profile_get: { args: void; result: WritingProfileDto };
+  proofread_profile_change: { args: { changes: ProfileChangeDto[] }; result: WritingProfileDto };
   // Sync
   get_sync_status: { args: void; result: SyncStatusDto };
   sync_now: { args: void; result: SyncStatusDto };

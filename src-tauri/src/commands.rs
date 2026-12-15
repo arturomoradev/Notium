@@ -3298,3 +3298,43 @@ pub fn autostart_set(app: AppHandle, enabled: bool) -> Result<bool, CommandError
         Ok(false)
     }
 }
+
+// ---------------------------------------------------------------------------
+// Proofreader writing profile (synced; docs/SPELLCHECK_PLAN.md §4)
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn proofread_profile_get(
+    state: State<'_, AppState>,
+) -> Result<notium_core::proofread::profile::Profile, CommandError> {
+    let arc = state.vault.clone();
+    blocking(move || {
+        let guard = lock(&arc)?;
+        let h = guard.as_ref().ok_or(CommandError::VaultClosed)?;
+        crate::sync::load_writing_profile(h)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn proofread_profile_change(
+    state: State<'_, AppState>,
+    changes: Vec<crate::sync::ProfileChange>,
+) -> Result<notium_core::proofread::profile::Profile, CommandError> {
+    let arc = state.vault.clone();
+    let (profile, changed) = blocking(move || {
+        let mut guard = lock(&arc)?;
+        let h = guard.as_mut().ok_or(CommandError::VaultClosed)?;
+        let device_id = crate::sync::load_sync_config(&h.vault.root).device_id;
+        crate::sync::change_writing_profile(h, &device_id, &changes)
+    })
+    .await?;
+    if changed {
+        if let Ok(guard) = state.sync_manager.lock() {
+            if let Some(mgr) = guard.as_ref() {
+                mgr.trigger_sync();
+            }
+        }
+    }
+    Ok(profile)
+}

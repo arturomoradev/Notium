@@ -2,6 +2,7 @@
 import type { EditorView } from "@codemirror/view";
 import { t } from "../../lib/i18n";
 import { recalcFormulas } from "./calc/calcExtension";
+import { openLanguageMenu } from "./language";
 import { sciCalc } from "./calc/sciCalcStore.svelte";
 import {
   cursorCharLeft,
@@ -200,6 +201,12 @@ export const TOOLBAR_COMMANDS: ToolbarCommand[] = [
     run: (e) => e.insertText("$$\n\n$$", 3),
   },
   { id: "recalc", title: t("tb.recalc"), icon: "sync", run: (e) => e.exec(recalcFormulas) },
+  {
+    id: "language",
+    title: t("tb.language"),
+    icon: "translate",
+    run: (e) => e.exec(openLanguageMenu),
+  },
   { id: "table", title: t("tb.table"), icon: "table", run: (e) => e.insertTable() },
   { id: "footnote", title: t("tb.footnote"), icon: "superscript", run: (e) => e.exec(footnote) },
   { id: "line-up", title: t("tb.line-up"), icon: "arrow-up", run: (e) => e.exec(moveLineUp) },

@@ -39,6 +39,8 @@
     "allow-note-create",
     "allow-note-read",
     "allow-note-save",
+    "allow-proofread-profile-get",
+    "allow-proofread-profile-change",
     "allow-note-set-kind",
     "allow-note-rename",
     "allow-note-move",

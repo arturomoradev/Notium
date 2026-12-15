@@ -7,6 +7,8 @@ import {
   folderOp,
   localOp,
   newDoc,
+  profileOp,
+  PROFILE_OP_ID,
   stitchDoc,
   tagsOf,
   titleOf,
@@ -257,4 +259,27 @@ test("a synced note's kind comes from its frontmatter and survives a body save",
   assert.match(saved, /notium_kind: checklist/);
   assert.equal(infoOf({ ...s.notes.n1, doc: saved }).kind, "checklist");
   assert.equal(infoOf({ id: "n2", doc: newDoc("n2", 10) }).kind ?? null, null);
+});
+
+test("writing profile ops merge into the profile and never become notes", () => {
+  const web = emptyState();
+  assert.equal(profileOp(web, "web", "words", "Notium", "", true), true);
+  assert.equal(profileOp(web, "web", "words", "notium", "", true), false, "same word, no op");
+  assert.equal(profileOp(web, "web", "shortcuts", "q", "que", true), true);
+  assert.equal(web.pending.length, 2);
+  assert.equal(web.pending[0].note_id, PROFILE_OP_ID);
+  // Each op carries only the changed entry.
+  const delta = JSON.parse(new TextDecoder().decode(new Uint8Array(web.pending[1].content)));
+  assert.deepEqual(Object.keys(delta.shortcuts), ["q"]);
+  assert.deepEqual(delta.words, {});
+
+  const other = emptyState();
+  const changed = applyRemote(other, web.pending, "dev_b");
+  assert.deepEqual(changed, [PROFILE_OP_ID, PROFILE_OP_ID]);
+  assert.deepEqual(other.notes, {});
+  const profile = JSON.parse(other.profile);
+  assert.deepEqual(Object.keys(profile.words), ["notium"]);
+  assert.equal(profile.shortcuts.q.to, "que");
+  // Re-delivered ops change nothing.
+  assert.deepEqual(applyRemote(other, web.pending, "dev_b"), []);
 });

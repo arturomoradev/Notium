@@ -9,6 +9,7 @@ import * as core from "../../../src/web/core.ts";
 import {
   applyRemote,
   FOLDER_OP_PREFIX,
+  PROFILE_OP_PREFIX,
   pathStamp,
   titleOf,
   type Hlc,
@@ -335,7 +336,14 @@ export async function foldOnce(env: Env, maxOps = FOLD_BATCH): Promise<number> {
 
   // Load the notes these ops touch, so the web's rules see their current state.
   const ids = [
-    ...new Set(ops.filter((o) => !o.note_id.startsWith(FOLDER_OP_PREFIX)).map((o) => o.note_id)),
+    ...new Set(
+      ops
+        .filter(
+          (o) =>
+            !o.note_id.startsWith(FOLDER_OP_PREFIX) && !o.note_id.startsWith(PROFILE_OP_PREFIX),
+        )
+        .map((o) => o.note_id),
+    ),
   ];
   const state: VaultState = {
     cursor: "0",
@@ -373,7 +381,7 @@ export async function foldOnce(env: Env, maxOps = FOLD_BATCH): Promise<number> {
   const changed = new Set(applyRemote(state, ops, deviceIdOf(env)));
   for (const id of changed) {
     const note = state.notes[id];
-    if (!note || id.startsWith(FOLDER_OP_PREFIX)) continue;
+    if (!note || id.startsWith(FOLDER_OP_PREFIX) || id.startsWith(PROFILE_OP_PREFIX)) continue;
     stmts.push(...upsertStatements(env, note, state.pathStamps[id] ?? null, refs.get(id) ?? null));
   }
   stmts.push(setMeta(env, "seq", String(results[results.length - 1].seq)));

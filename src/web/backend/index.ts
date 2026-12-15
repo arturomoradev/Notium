@@ -10,7 +10,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { t } from "../../lib/i18n/index.ts";
 import type { Commands } from "../../lib/ipc/commands.ts";
-import type { SettingsDto, VaultInfoDto } from "../../lib/ipc/types.ts";
+import type { SettingsDto, VaultInfoDto, WritingProfileDto } from "../../lib/ipc/types.ts";
 import { loadCache } from "../cache.ts";
 import type { Session } from "../session.ts";
 import { initCore } from "../core.ts";
@@ -46,8 +46,8 @@ import {
   searchNotes,
   suggestTitles,
 } from "./notes.ts";
-import { emptyState, titleOf } from "./state.ts";
-import { status, sync, vault } from "./sync.ts";
+import { emptyState, profileOp, titleOf } from "./state.ts";
+import { deviceId, persist, schedulePush, status, sync, vault } from "./sync.ts";
 
 const SYNC_INTERVAL_MS = 30_000;
 const SETTINGS_KEY = "notium-web-settings";
@@ -73,6 +73,14 @@ type Handlers = {
 };
 
 const statusCopy = () => ({ ...status });
+
+const writingProfile = (): WritingProfileDto => {
+  try {
+    return JSON.parse(vault.state.profile ?? "{}") as WritingProfileDto;
+  } catch {
+    return {};
+  }
+};
 
 const handlers: Handlers = {
   vault_init: (): VaultInfoDto => ({
@@ -131,6 +139,18 @@ const handlers: Handlers = {
   trash_restore: ({ trashId }) => restoreTrash(trashId),
   trash_delete_item: ({ trashId }) => deleteTrashItem(trashId),
   trash_empty: emptyTrash,
+  proofread_profile_get: writingProfile,
+  proofread_profile_change: async ({ changes }) => {
+    let changed = false;
+    for (const c of changes) {
+      changed = profileOp(vault.state, deviceId, c.list, c.key, c.to ?? "", c.present) || changed;
+    }
+    if (changed) {
+      await persist();
+      schedulePush();
+    }
+    return writingProfile();
+  },
 };
 
 /** Commands sent with raw `invoke` (bytes), outside `Commands`. */

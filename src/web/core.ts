@@ -68,3 +68,25 @@ export const rewriteWikilinkTargets = (
 /** `[merged, conflict]`. */
 export const mergeMd = (base: string, mine: string, theirs: string): [string, boolean] =>
   parse(wasm.merge_md(base, mine, theirs));
+
+export type ProfileList = "words" | "muted" | "shortcuts";
+
+/**
+ * Writing profile of the proofreader (notium-core `proofread::profile`):
+ * add or remove one entry. `delta` (only the changed entry) is null when
+ * nothing changed; it is what a sync op carries.
+ */
+export const profileSet = (
+  profile: string,
+  list: ProfileList,
+  key: string,
+  to: string,
+  present: boolean,
+  ms: number,
+  device: string,
+): { profile: string; delta: string | null } =>
+  parse(wasm.profile_set(profile, list, key, to, present, ms, device));
+
+/** Merge two writing profiles (JSON). */
+export const profileMerge = (mine: string, theirs: string): string =>
+  wasm.profile_merge(mine, theirs);

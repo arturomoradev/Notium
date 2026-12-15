@@ -106,6 +106,15 @@ Este documento sirve como referencia viva para todos los agentes y desarrollador
    - Menú ⋮ de la nota o menú contextual del árbol → «Exportar…»: vista previa a pantalla completa con la nota entera renderizada como en el modo lectura y botones MD, PDF y JPG (`src/lib/export/`, plan en [`docs/NOTE_EXPORT_PLAN.md`](NOTE_EXPORT_PLAN.md)).
    - `.md` sin claves `notium_*` y con los adjuntos como `[Archivo adjunto: nombre]`; PDF con la impresión del sistema, en papel blanco con los colores de acento del tema activo (Android vía `PrintManager`); JPG con `modern-screenshot`, partido en varias imágenes si la nota es muy larga.
    - Probado en Windows y Android: los tres formatos se exportan con buena calidad y en Android se guardan en la memoria del dispositivo.
+9. **[~] Corrector ortográfico propio (2026-12, fases 1 a 5 de 6, falta probar en dispositivo):**
+   - Motor offline bilingüe español + inglés en Rust (`notium-core::proofread`, Hunspell con `spellbook`), compilado a WASM y ejecutado en un Web Worker en escritorio, Android y web. Plan y fases en [`docs/SPELLCHECK_PLAN.md`](SPELLCHECK_PLAN.md).
+   - Fase 1: subrayado de faltas en la prosa (salta código, LaTeX, enlaces, etiquetas, tablas y frontmatter), menú con sugerencias, «Añadir al diccionario» e «Ignorar», e interruptor en Ajustes › General. Sustituye al corrector del sistema.
+   - Fase 2: reglas de puntuación (espacios, «¿» y «¡» en español, mayúscula tras punto, signos y palabras repetidas, paréntesis sin cerrar, coma antes de «pero»), subrayadas en azul con arreglos y opción de desactivar cada regla.
+   - Fase 3: perfil de escritura sincronizado entre dispositivos (diccionario personal, reglas desactivadas y atajos de texto tipo «q» → «que» que se sustituyen al escribir), con la página Ajustes › Corrector. Viaja como op `profile:writing`: hay que actualizar todos los dispositivos y el servidor MCP a la vez.
+   - Fase 4: tildes diacríticas (tú/tu, él/el, mí/mi, sí/si, sé/se, más/mas, qué/cómo/dónde en preguntas) y errores comunes (a ver/haber, porqué, hecho/echo, hay/ahí/ay, haya/halla, vaya/valla, dequeísmo y queísmo), subrayados en ámbar con su arreglo.
+   - Fase 5: aprendizaje en el dispositivo. Las palabras que ignoras 3 veces pasan al diccionario y las reglas que descartas 5 veces se desactivan, ambas con «Deshacer». Las correcciones que repites se proponen como atajo y las sugerencias se ordenan según tu vocabulario.
+   - Idioma por nota, párrafo o selección, como en Word: marca `<!-- lang: en -->` que el editor muestra como etiqueta. Sugerencias y reglas en ese idioma; se aceptan palabras de los dos.
+   - Pendiente: probar en PC, Android y web. Más adelante, revisor opcional en una nube propia (fase 6) y, quizá, reglas de patrón de LanguageTool (LGPL).
 
 ---
 

@@ -30,3 +30,4 @@ Thumbs.db
 
 # Machine-specific agent values (paths, URLs)
 AGENTS.local.md
+tools/proofread-bench/results.json

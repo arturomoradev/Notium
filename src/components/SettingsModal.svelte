@@ -25,10 +25,12 @@
   } from "../lib/updateCheck";
   import { openExternal } from "../lib/openExternal";
   import { marqueeEnabled, setMarqueeEnabled } from "../lib/marquee";
+  import { proofreadEnabled, setProofreadEnabled } from "../lib/proofread/client";
+  import ProofreadSettings from "./ProofreadSettings.svelte";
   import { CALC_MODES, calcMode, setCalcMode } from "./editors/calc/calcSetting";
 
   type SettingsPage =
-    "general" | "colors" | "toolbar" | "sync" | "attachments" | "trash" | "snippets";
+    "general" | "colors" | "toolbar" | "proofread" | "sync" | "attachments" | "trash" | "snippets";
   type SettingsTab = "home" | SettingsPage;
   type SnippetSection = "shortcuts" | "callouts" | "markdown";
 
@@ -73,6 +75,12 @@
       icon: "wrench",
       label: t("settings.page.toolbar"),
       description: t("settings.page.toolbar.desc"),
+    },
+    {
+      id: "proofread",
+      icon: "pencil",
+      label: t("settings.page.proofread"),
+      description: t("settings.page.proofread.desc"),
     },
     {
       id: "sync",
@@ -269,6 +277,7 @@
   ];
 
   let marqueeOn = $state(marqueeEnabled());
+  let proofreadOn = $state(proofreadEnabled());
   let updateFreq = $state<UpdateFrequency>(updateFrequency());
   const updateFreqs: UpdateFrequency[] = ["daily", "weekly", "monthly", "manual"];
   let updateStatus = $state("");
@@ -467,6 +476,24 @@
               >
             {/each}
           </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-label">
+            <strong>{t("settings.proofread")}</strong>
+            <span class="setting-hint">{t("settings.proofread.hint")}</span>
+          </div>
+          <button
+            type="button"
+            class="switch"
+            class:on={proofreadOn}
+            role="switch"
+            aria-checked={proofreadOn}
+            aria-label={t("settings.proofread")}
+            onclick={() => ((proofreadOn = !proofreadOn), setProofreadEnabled(proofreadOn))}
+          >
+            <span class="knob"></span>
+          </button>
         </div>
 
         <div class="setting">
@@ -898,6 +925,8 @@
         </div>
 
         <EditorColorsSettings />
+      {:else if activeTab === "proofread"}
+        <ProofreadSettings />
       {:else if activeTab === "toolbar"}
         <ToolbarConfig embedded={true} {onClose} />
       {:else if activeTab === "trash"}

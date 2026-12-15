@@ -131,6 +131,8 @@ pub fn run() {
             commands::note_create,
             commands::note_read,
             commands::note_save,
+            commands::proofread_profile_get,
+            commands::proofread_profile_change,
             commands::note_set_kind,
             commands::note_rename,
             commands::note_move,

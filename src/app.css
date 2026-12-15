@@ -2467,6 +2467,140 @@ textarea,
 .cm-wiki-completion .cm-completionEmpty {
   color: var(--muted);
 }
+/* Notium's spell checker (src/components/editors/proofread.ts). */
+.cm-misspelled {
+  text-decoration: underline wavy var(--danger);
+  text-decoration-thickness: 1px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cm-proofread-issue {
+  text-decoration: underline wavy var(--callout-blue);
+  text-decoration-thickness: 1px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cm-proofread-issue.cm-proofread-grammar {
+  text-decoration-color: var(--warning);
+}
+.cm-language-row {
+  display: flex;
+  gap: 4px;
+  padding: 0 6px 6px;
+}
+.cm-proofread-menu .cm-language-row button {
+  flex: 1;
+  text-align: center;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+}
+.cm-proofread-menu .cm-language-row button.active {
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  border-color: transparent;
+}
+.cm-lang-chip {
+  display: inline-block;
+  margin: 0 4px 0 0;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted, var(--text));
+  font-size: 0.7em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  vertical-align: 0.15em;
+  cursor: pointer;
+}
+.cm-proofread-toasts {
+  position: fixed;
+  z-index: 130;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.cm-proofread-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 10px 10px 16px;
+  border-radius: 16px;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 13px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.cm-proofread-toast button {
+  flex: none;
+  border: none;
+  border-radius: 9999px;
+  padding: 6px 12px;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cm-proofread-menu {
+  position: fixed;
+  z-index: 120;
+  width: max-content;
+  min-width: 180px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.cm-proofread-suggestions {
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+.cm-proofread-menu button,
+.cm-proofread-empty {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+}
+.cm-proofread-menu .cm-proofread-suggestion {
+  font-weight: 600;
+}
+.cm-proofread-menu .cm-proofread-action {
+  color: var(--muted);
+}
+.cm-proofread-menu button:hover,
+.cm-proofread-menu button:focus-visible {
+  background: var(--panel-2);
+  outline: none;
+}
+.cm-proofread-empty {
+  color: var(--faint);
+}
+.cm-proofread-menu .cm-proofread-message {
+  color: var(--muted);
+}
 .cm-attachment-link {
   color: var(--accent-text);
   text-decoration: underline;

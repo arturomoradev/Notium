@@ -54,6 +54,8 @@ import {
 } from "./calc/tableCalc";
 import { inlineTitle } from "./widgets/inlineTitle";
 import { latexCalc } from "./calc/calcExtension";
+import { proofread } from "./proofread";
+import { languageMarks } from "./language";
 import { locateLine, parseTaskLine } from "../../lib/tasks/taskMeta";
 import { replaceLines } from "./widgets/listWidgets";
 
@@ -391,7 +393,7 @@ export function mountMarkdown(
       }),
       EditorView.contentAttributes.of({
         "aria-label": t("editor.label"),
-        spellcheck: "true",
+        // `spellcheck` is set by proofread(): off while Notium's own checker runs.
         autocorrect: "on",
         autocapitalize: "sentences",
       }),
@@ -399,6 +401,8 @@ export function mountMarkdown(
       autocompletion({ override: [tagCompletion] }),
       livePreviewField,
       latexCalc(),
+      proofread(),
+      languageMarks(() => mode),
       cb.onRenameTitle ? inlineTitle(cb.title ?? "", cb.onRenameTitle) : [],
       linkClick,
       modeCompartment.of(modeExtensions(initialMode)),

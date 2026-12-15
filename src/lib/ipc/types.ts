@@ -189,3 +189,29 @@ export interface SyncStatusDto {
   last_error: string | null;
   attachments_wifi_only?: boolean;
 }
+
+/** One entry of the proofreader's writing profile (notium-core `proofread::profile`). */
+export interface ProfileEntryDto {
+  at: { ms: number; dev: string };
+  /** Removed (a tombstone, so the removal reaches other devices). */
+  del?: boolean;
+  /** Text shortcuts: the expansion. */
+  to?: string;
+}
+
+/** Writing profile, synced between devices. Keys of `words` are lower-case. */
+export interface WritingProfileDto {
+  words?: Record<string, ProfileEntryDto>;
+  muted?: Record<string, ProfileEntryDto>;
+  shortcuts?: Record<string, ProfileEntryDto>;
+}
+
+export type ProfileListName = "words" | "muted" | "shortcuts";
+
+export interface ProfileChangeDto {
+  list: ProfileListName;
+  key: string;
+  to?: string;
+  /** false removes the entry. */
+  present: boolean;
+}

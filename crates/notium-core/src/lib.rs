@@ -10,6 +10,7 @@
 //! - `links`: link resolution + backlink queries.
 //! - `sync`: op journal, revision log, 3-way merge, conflict resolution.
 //! - `sim`: deterministic multi-device sync/conflict simulator.
+//! - `proofread`: own spell checker (pure, also in WebAssembly).
 
 //!
 //! The default `native` feature enables `index`, `vault`, `watcher`, `sim` and
@@ -23,6 +24,7 @@ pub mod hash;
 pub mod index;
 pub mod links;
 pub mod paths;
+pub mod proofread;
 #[cfg(feature = "native")]
 pub mod sim;
 #[cfg(feature = "native")]

@@ -168,6 +168,16 @@ function mockGraph() {
   return { nodes, edges };
 }
 
+/** Writing profile of the proofreader, kept in memory (no merge: one device). */
+const writingProfile: Record<
+  string,
+  Record<string, { at: { ms: number; dev: string }; del?: boolean; to?: string }>
+> = {
+  words: {},
+  muted: {},
+  shortcuts: { q: { at: { ms: 1, dev: "mock" }, to: "que" } },
+};
+
 export function installMockBackend(): void {
   mockIPC(
     (cmd, payload) => {
@@ -229,6 +239,24 @@ export function installMockBackend(): void {
             : [];
         case "graph_get":
           return mockGraph();
+        case "proofread_profile_get":
+          return structuredClone(writingProfile);
+        case "proofread_profile_change": {
+          const changes = (args.changes ?? []) as {
+            list: string;
+            key: string;
+            to?: string;
+            present: boolean;
+          }[];
+          for (const c of changes) {
+            const key = c.list === "words" ? c.key.trim().toLowerCase() : c.key.trim();
+            writingProfile[c.list][key] = {
+              at: { ms: Date.now(), dev: "mock" },
+              ...(c.present ? { to: c.to ?? "" } : { del: true }),
+            };
+          }
+          return structuredClone(writingProfile);
+        }
         case "vault_pick_folder":
           return "C:\\Users\\Usuario\\OneDrive\\Notas";
         case "vault_cloud_provider":
