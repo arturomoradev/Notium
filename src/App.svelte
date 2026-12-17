@@ -70,6 +70,7 @@
   import { exitFade } from "./lib/motion";
   import { openNoteExport } from "./lib/export/exportView";
   import { reloadWritingProfile } from "./lib/proofread/client";
+  import { initNumberPrefs } from "./lib/stores/numberPrefs";
 
   // Docked desktop layout vs. the compact phone-style UI (see lib/layout).
   const isDesktop = $derived(!layout.compact);
@@ -159,6 +160,8 @@
   $effect(() => {
     if (vault?.root) void reloadWritingProfile();
   });
+  // Number format and default currency follow the same profile.
+  initNumberPrefs();
 
   // Android draws the caret/selection handles above all web content, so a focused
   // editor would poke its handle through an overlay drawer: drop focus when one opens.

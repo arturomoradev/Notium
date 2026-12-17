@@ -30,12 +30,23 @@ export interface NumFormat {
   date?: DateStyle;
 }
 
+/**
+ * Why a cell shows an error or isn't calculated, for the tooltip: `code` names the reason
+ * (`calc.why.<code>` in i18n), `params` fill its text, and `at` is the cell the error comes
+ * from when it was only passed along (`B3`, `ventas!D5`).
+ */
+export interface ErrorInfo {
+  code: string;
+  params?: Record<string, string>;
+  at?: string;
+}
+
 export type CellValue =
   | { kind: "empty" }
   | { kind: "text"; text: string }
   | { kind: "number"; value: Dec; fmt?: NumFormat }
   | { kind: "bool"; value: boolean }
-  | { kind: "error"; error: CellError };
+  | { kind: "error"; error: CellError; info?: ErrorInfo };
 
 /** What a cell shows once evaluated. `formula` is set for cells that hold one. */
 export interface CellResult {
@@ -43,6 +54,8 @@ export interface CellResult {
   value: CellValue;
   /** Display text for formulas (value or error code); `null` keeps the raw markdown. */
   display: string | null;
+  /** A cell that starts with `=` but isn't valid formula syntax: why (shown on hover). */
+  syntax?: ErrorInfo;
 }
 
 /** Other tables of the note by name (`^ventas` under the table), and the date for TODAY(). */
@@ -52,6 +65,13 @@ export interface TableContext {
   /** This table's own name, so other tables that refer back to it see the same cells. */
   name?: string;
   today?: Date;
+  /**
+   * Ajustes → Formato de números when it isn't "Automático": results are shown in this style,
+   * with thousands always grouped, whatever style the table is written in.
+   */
+  display?: CalcLocale;
+  /** Ajustes → Moneda por defecto: the symbol `MONEDA(x)` uses. Unset: € in Spanish, $ in English. */
+  currency?: string;
 }
 
 /**
@@ -148,6 +168,22 @@ function parseDate(s: string, locale: CalcLocale): { serial: number; style: Date
 }
 
 const PLAIN: NumFormat = { decimals: 0, grouped: false, prefix: "", suffix: "", percent: false };
+
+/** The currency a number is written in (`€`, `$`, or a code given to `MONEDA`), or "". */
+export function currencyOf(fmt: NumFormat | undefined): string {
+  if (!fmt || fmt.date) return "";
+  return (fmt.prefix || (fmt.percent ? "" : fmt.suffix)).trim();
+}
+
+/**
+ * The look of money in a number style: `1.234,50 €` in Spanish, `$1,234.50` in English.
+ * A code such as `USD` keeps a space before the number (`USD 1,234.50`).
+ */
+export function currencyFmt(symbol: string, locale: CalcLocale, decimals: number): NumFormat {
+  const base = { ...PLAIN, decimals, grouped: true };
+  if (locale === "es") return { ...base, suffix: ` ${symbol}` };
+  return { ...base, prefix: /\p{L}$/u.test(symbol) ? `${symbol} ` : symbol };
+}
 
 /**
  * Reads a plain cell as a number and how it is written: `12`, `-3,5`, `1.234,56 €`, `$1,234.50`,
@@ -261,7 +297,7 @@ const boolName = (b: boolean, locale: CalcLocale) =>
   locale === "es" ? (b ? "VERDADERO" : "FALSO") : b ? "TRUE" : "FALSE";
 
 /** A value as the table shows it, in the table's number style. */
-export function formatCellValue(v: CellValue, locale: CalcLocale): string {
+export function formatCellValue(v: CellValue, locale: CalcLocale, group = false): string {
   switch (v.kind) {
     case "empty":
       return "";
@@ -272,12 +308,17 @@ export function formatCellValue(v: CellValue, locale: CalcLocale): string {
     case "error":
       return v.error;
     case "number":
-      return formatNumber(v.value, v.fmt, locale);
+      return formatNumber(v.value, v.fmt, locale, group);
   }
 }
 
 /** A number in its look: fixed decimals, thousands, `€`/`%`, or a date. */
-export function formatNumber(value: Dec, fmt: NumFormat | undefined, locale: CalcLocale): string {
+export function formatNumber(
+  value: Dec,
+  fmt: NumFormat | undefined,
+  locale: CalcLocale,
+  group = false,
+): string {
   if (fmt?.date) {
     const { y, m, d } = dateOfSerial(value.toNumber());
     const p = (n: number) => String(n).padStart(2, "0");
@@ -300,7 +341,9 @@ export function formatNumber(value: Dec, fmt: NumFormat | undefined, locale: Cal
     } else text = v.abs().toFixed();
   }
   const [int, frac] = text.split(".");
-  const grouped = fmt?.grouped ? int.replace(/\B(?=(\d{3})+(?!\d))/g, grpSep) : int;
+  // Money always shows its thousands (`1.500 €`), and so does a fixed number style.
+  const groups = fmt?.grouped || group || currencyOf(fmt) !== "";
+  const grouped = groups ? int.replace(/\B(?=(\d{3})+(?!\d))/g, grpSep) : int;
   const body = grouped + (frac ? decSep + frac : "");
   const neg = v.isNeg() && !v.isZero() ? "-" : "";
   return neg + (fmt?.prefix ?? "") + body + (fmt?.suffix ?? "");
@@ -339,7 +382,7 @@ export interface Ref {
 type Op = "+" | "-" | "*" | "/" | "^" | "%" | "&" | "=" | "<>" | "<" | ">" | "<=" | ">=";
 
 type Token =
-  | { t: "num"; v: Dec }
+  | { t: "num"; v: Dec; fmt?: NumFormat }
   | { t: "str"; v: string }
   | { t: "ref"; ref: Ref; table?: string }
   | { t: "range"; from: Ref; to: Ref; table?: string }
@@ -350,7 +393,13 @@ type Token =
   | { t: ")" }
   | { t: "sep" };
 
-class SyntaxErr extends Error {}
+class SyntaxErr extends Error {
+  readonly info: ErrorInfo;
+  constructor(code: string, params?: Record<string, string>) {
+    super(code);
+    this.info = { code, params };
+  }
+}
 
 const REF_SRC = String.raw`\$?([A-Za-z]{1,3})\$?([1-9]\d{0,5})`;
 const COL_SRC = String.raw`\$?([A-Za-z]{1,3})`;
@@ -359,15 +408,18 @@ const COLS_RE = new RegExp(String.raw`^${COL_SRC}:${COL_SRC}(?![\w(])`);
 const REF_RE = new RegExp(String.raw`^${REF_SRC}(?![\w(.])`);
 const TABLE_RE = /^([\p{L}_][\p{L}\p{N}_]*)!/u;
 
+const CURRENCY_FIRST_RE = /^([€$£¥])\s*(\d+(?:[.,]\d+)?|[.,]\d+)/;
+const CURRENCY_AFTER_RE = /^(\s*)([€$£¥])(?![\p{L}\p{N}_$])/u;
+
 function toRef(col: string, row: string): Ref {
   return { col: columnIndex(col), row: Number(row) - 1 };
 }
 
 /**
- * `;` always separates arguments (as in Spanish Excel). `,` does too, except between digits
- * in Spanish, where it is the decimal mark: `=A1*1,5` but `=SUM(A1,B1)`.
+ * Only `;` separates arguments (as in Spanish Excel), in every number style, so `,` and `.`
+ * between digits are both decimal marks: `=A1*1,5`, `=A1*1.5`, `=SUMA(A1; B1)`.
  */
-export function tokenize(src: string, locale: CalcLocale): Token[] {
+export function tokenize(src: string): Token[] {
   const out: Token[] = [];
   let i = 0;
   while (i < src.length) {
@@ -406,11 +458,14 @@ export function tokenize(src: string, locale: CalcLocale): Token[] {
       out.push({ t: "name", v: m[0].toUpperCase() });
       i += m[0].length;
     } else if (
-      (m = /^(\d+\.\d+|\.\d+)/.exec(rest)) ||
-      (m = (locale === "es" ? /^(\d+(?:,\d+)?|,\d+)/ : /^(\d+)/).exec(rest))
+      (m = /^(\d+(?:[.,]\d+)?|[.,]\d+)/.exec(rest)) ||
+      (m = CURRENCY_FIRST_RE.exec(rest))
     ) {
-      // Spanish also accepts `1.5` in a formula: thousands separators make no sense there.
-      let n = m[1].replace(",", ".");
+      // Money written in the formula: `€500`, `$1.5` (only before digits: `$A$1` is a reference).
+      const sign = m[2] !== undefined ? m[1] : "";
+      const digits = m[2] ?? m[1];
+      // `1,5` and `1.5` are both decimals in a formula: thousands separators make no sense there.
+      let n = digits.replace(",", ".");
       if (n.startsWith(".")) n = "0" + n;
       let len = m[0].length;
       const exp = /^[eE][+-]?\d+/.exec(src.slice(i + len));
@@ -418,7 +473,18 @@ export function tokenize(src: string, locale: CalcLocale): Token[] {
         n += exp[0];
         len += exp[0].length;
       }
-      out.push({ t: "num", v: new D(n) });
+      const decimals = exp ? 0 : (n.split(".")[1]?.length ?? 0);
+      let fmt: NumFormat | undefined;
+      if (sign) fmt = { ...PLAIN, decimals, prefix: sign };
+      else {
+        // `500 €`, `500€`: a sign right after the number.
+        const after = CURRENCY_AFTER_RE.exec(src.slice(i + len));
+        if (after) {
+          fmt = { ...PLAIN, decimals, suffix: (after[1] ? " " : "") + after[2] };
+          len += after[0].length;
+        }
+      }
+      out.push({ t: "num", v: new D(n), fmt });
       i += len;
     } else if ((m = /^(<>|<=|>=|[+\-*/^%&=<>])/.exec(rest))) {
       out.push({ t: "op", v: m[1] as Op });
@@ -426,11 +492,14 @@ export function tokenize(src: string, locale: CalcLocale): Token[] {
     } else if (ch === "(" || ch === ")") {
       out.push({ t: ch });
       i++;
-    } else if (ch === ";" || ch === ",") {
+    } else if (ch === ";") {
       out.push({ t: "sep" });
       i++;
+    } else if (ch === ",") {
+      // Only `;` separates arguments, so `,` is always a decimal mark (`=A1*1,5`).
+      throw new SyntaxErr("syntax-comma");
     } else {
-      throw new SyntaxErr(`unexpected ${ch}`);
+      throw new SyntaxErr("syntax-char", { ch });
     }
   }
   return out;
@@ -441,7 +510,7 @@ export function tokenize(src: string, locale: CalcLocale): Token[] {
 type BinOp = Exclude<Op, "%">;
 
 type Node =
-  | { k: "num"; v: Dec }
+  | { k: "num"; v: Dec; fmt?: NumFormat }
   | { k: "str"; v: string }
   | { k: "bool"; v: boolean }
   | { k: "ref"; ref: Ref; table?: string }
@@ -471,7 +540,7 @@ class Parser {
 
   parse(): Node {
     const n = this.compare();
-    if (this.i < this.toks.length) throw new SyntaxErr("trailing tokens");
+    if (this.i < this.toks.length) throw new SyntaxErr("syntax-trailing");
     return n;
   }
   private peek(): Token | undefined {
@@ -524,10 +593,10 @@ class Parser {
   }
   private primary(): Node {
     const tok = this.toks[this.i++];
-    if (!tok) throw new SyntaxErr("unexpected end");
+    if (!tok) throw new SyntaxErr("syntax-end");
     switch (tok.t) {
       case "num":
-        return { k: "num", v: tok.v };
+        return { k: "num", v: tok.v, fmt: tok.fmt };
       case "str":
         return { k: "str", v: tok.v };
       case "ref":
@@ -538,14 +607,14 @@ class Parser {
         return { k: "cols", c0: tok.c0, c1: tok.c1, table: tok.table };
       case "(": {
         const n = this.compare();
-        if (this.toks[this.i++]?.t !== ")") throw new SyntaxErr("missing )");
+        if (this.toks[this.i++]?.t !== ")") throw new SyntaxErr("syntax-paren");
         return n;
       }
       case "name": {
         if (this.peek()?.t !== "(") {
           if (TRUE_NAMES.has(tok.v)) return { k: "bool", v: true };
           if (FALSE_NAMES.has(tok.v)) return { k: "bool", v: false };
-          throw new SyntaxErr("bare name");
+          throw new SyntaxErr("syntax-name", { name: tok.v });
         }
         this.i++;
         const args: Node[] = [];
@@ -559,22 +628,28 @@ class Parser {
             break;
           }
         }
-        if (this.toks[this.i++]?.t !== ")") throw new SyntaxErr("missing )");
+        if (this.toks[this.i++]?.t !== ")") throw new SyntaxErr("syntax-paren");
         return { k: "call", name: tok.v, args };
       }
       default:
-        throw new SyntaxErr("unexpected token");
+        throw new SyntaxErr("syntax-token");
     }
   }
 }
 
 /** Parses the part after `=`; `null` when it isn't valid formula syntax. */
-export function parseFormula(raw: string, locale: CalcLocale): Node | null {
+/** `_locale` is kept for callers: `,` and `.` are decimal marks in every style. */
+export function parseFormula(raw: string, _locale?: CalcLocale): Node | null {
+  return parseOrWhy(raw).node;
+}
+
+/** The formula's tree, or why it isn't valid syntax. */
+function parseOrWhy(raw: string): { node: Node | null; why?: ErrorInfo } {
   const body = raw.replace(/^\s*=/, "");
   try {
-    return new Parser(tokenize(body, locale)).parse();
+    return { node: new Parser(tokenize(body)).parse() };
   } catch (e) {
-    if (e instanceof SyntaxErr) return null;
+    if (e instanceof SyntaxErr) return { node: null, why: e.info };
     throw e;
   }
 }
@@ -608,6 +683,7 @@ export const TABLE_FUNCTIONS: readonly { en: string; es: string; args: string }[
   { en: "POWER", es: "POTENCIA", args: "número; exponente" },
   { en: "SQRT", es: "RAIZ", args: "número" },
   { en: "CONCAT", es: "CONCAT", args: "texto; …" },
+  { en: "CURRENCY", es: "MONEDA", args: "número; [decimales]; [símbolo]" },
   { en: "TODAY", es: "HOY", args: "" },
   { en: "DATE", es: "FECHA", args: "año; mes; día" },
   { en: "YEAR", es: "AÑO", args: "fecha" },
@@ -624,6 +700,7 @@ for (const f of TABLE_FUNCTIONS) {
 for (const [alias, en] of [
   ["AVG", "AVERAGE"],
   ["CONCATENAR", "CONCAT"],
+  ["DOLLAR", "CURRENCY"],
   ["DÍA", "DAY"],
   ["DÍAS", "DAYS"],
   ["RAÍZ", "SQRT"],
@@ -639,11 +716,18 @@ const ABOVE_BY_DEFAULT = new Set(["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "MEDI
 
 class CellErr extends Error {
   readonly code: CellError;
-  constructor(code: CellError) {
+  readonly info?: ErrorInfo;
+  constructor(code: CellError, why?: string | ErrorInfo, params?: Record<string, string>) {
     super(code);
     this.code = code;
+    this.info = typeof why === "string" ? { code: why, params } : why;
   }
 }
+
+/** Passes on the error of another cell, keeping why it happened. */
+const fail = (v: CellValue & { kind: "error" }): never => {
+  throw new CellErr(v.error, v.info);
+};
 
 const num = (value: Dec, fmt?: NumFormat): CellValue => ({ kind: "number", value, fmt });
 const fmtOf = (v: CellValue) => (v.kind === "number" ? v.fmt : undefined);
@@ -654,19 +738,37 @@ const noDate = (f: NumFormat | undefined) => (f?.date ? undefined : f);
  * any has them, the first currency sign. `1.200 €` + `3,50` shows `1.203,50 €`.
  */
 function mergeFmt(a: NumFormat | undefined, b: NumFormat | undefined): NumFormat | undefined {
+  // Euros and dollars can't be added without an exchange rate.
+  const ca = currencyOf(a);
+  const cb = currencyOf(b);
+  if (ca && cb && ca !== cb) throw new CellErr("#VALUE!", "currency-mix", { a: ca, b: cb });
   if (!a || !b) return a ?? b;
   if (a.date || b.date || a.percent !== b.percent) return a;
+  // The sign stays where the first amount had it (`€5` + `3 €` shows `€8`).
+  const sign = ca ? a : cb ? b : a;
   return {
     ...a,
     decimals: Math.max(a.decimals, b.decimals),
     grouped: a.grouped || b.grouped,
-    prefix: a.prefix || b.prefix,
-    suffix: a.suffix || b.suffix,
+    prefix: sign.prefix,
+    suffix: sign.suffix,
   };
 }
 
-/** `*` and `/`: a percentage cell gives way to an amount (`=B2*B4` with B4 `21 %` stays in €). */
-function productFmt(a: NumFormat | undefined, b: NumFormat | undefined): NumFormat | undefined {
+/**
+ * `*` and `/`: a percentage cell gives way to an amount (`=B2*B4` with B4 `21 %` stays in €).
+ * Money times or over a number stays money; money over money (a ratio or an exchange rate),
+ * money times money and a number over money are plain numbers, whatever the order.
+ */
+function productFmt(
+  a: NumFormat | undefined,
+  b: NumFormat | undefined,
+  op: "*" | "/",
+): NumFormat | undefined {
+  const ca = currencyOf(a);
+  const cb = currencyOf(b);
+  if (ca && cb) return undefined;
+  if (cb) return op === "/" ? noDate(a) : noDate(b);
   if (a?.percent && b && !b.percent) return noDate(b);
   return noDate(a ?? b);
 }
@@ -686,11 +788,40 @@ class Book {
   private readonly appLocale: CalcLocale;
   private readonly today: Date;
   private readonly tables: ReadonlyMap<string, string[][]>;
+  private readonly display?: CalcLocale;
+  private readonly currency?: string;
 
   constructor(appLocale: CalcLocale, ctx: TableContext) {
     this.appLocale = appLocale;
     this.today = ctx.today ?? new Date();
     this.tables = ctx.tables ?? new Map();
+    this.display = ctx.display;
+    this.currency = ctx.currency;
+  }
+
+  /** The style results are shown in: the fixed one from Ajustes, else the table's own. */
+  shownLocale(key: string): CalcLocale {
+    return this.display ?? this.sheet(key).locale;
+  }
+
+  /** Whether a fixed number style groups every result's thousands. */
+  get groupAll(): boolean {
+    return this.display !== undefined;
+  }
+
+  /** A value as shown: with a fixed number style, money also moves its sign (`1.500 €` → `€1,500`). */
+  show(key: string, v: CellValue): string {
+    const locale = this.shownLocale(key);
+    const sym = v.kind === "number" ? currencyOf(v.fmt) : "";
+    if (this.display && sym && v.kind === "number") {
+      return formatNumber(v.value, currencyFmt(sym, locale, v.fmt?.decimals ?? 0), locale);
+    }
+    return formatCellValue(v, locale, this.groupAll);
+  }
+
+  /** The symbol `MONEDA(x)` uses when none is given. */
+  defaultCurrency(key: string): string {
+    return this.currency || (this.shownLocale(key) === "es" ? "€" : "$");
   }
 
   addSheet(key: string, grid: string[][]): Sheet {
@@ -703,7 +834,7 @@ class Book {
     const s = this.sheets.get(key);
     if (s) return s;
     const grid = this.tables.get(key);
-    if (!grid) throw new CellErr("#REF!");
+    if (!grid) throw new CellErr("#REF!", "no-table", { name: key });
     return this.addSheet(key, grid);
   }
 
@@ -719,19 +850,23 @@ class Book {
   value(key: string, ref: Ref): CellValue {
     const sheet = this.sheet(key);
     const { row, col } = ref;
-    if (row < 0 || col < 0 || row >= sheet.grid.length) throw new CellErr("#REF!");
+    if (row < 0 || col < 0 || row >= sheet.grid.length) {
+      throw new CellErr("#REF!", "out-of-table", {
+        cell: columnName(Math.max(col, 0)) + (row + 1),
+      });
+    }
     if (col >= sheet.grid[row].length) return { kind: "empty" };
     const id = `${key}\u0000${row}:${col}`;
     const hit = this.cache.get(id);
     if (hit) return hit;
-    if (this.visiting.has(id)) throw new CellErr("#CIRC!");
+    if (this.visiting.has(id)) throw new CellErr("#CIRC!", "circular");
     this.visiting.add(id);
     let v: CellValue;
     try {
       v = this.compute(key, row, col);
     } catch (e) {
       if (!(e instanceof CellErr)) throw e;
-      v = { kind: "error", error: e.code };
+      v = { kind: "error", error: e.code, info: e.info };
     } finally {
       this.visiting.delete(id);
     }
@@ -796,19 +931,19 @@ class Scope {
   eval(n: Node): CellValue {
     switch (n.k) {
       case "num":
-        return num(n.v);
+        return num(n.v, n.fmt);
       case "str":
         return { kind: "text", text: n.v };
       case "bool":
         return { kind: "bool", value: n.v };
       case "ref":
-        return this.book.value(n.table ?? this.key, n.ref);
+        return this.read(n.table ?? this.key, n.ref);
       case "range":
       case "cols": {
         // A single cell written as a range (`B2:B2`) still works; anything bigger needs a function.
         const cells = this.cells(n);
         if (cells.length === 1) return cells[0];
-        throw new CellErr("#VALUE!");
+        throw new CellErr("#VALUE!", "range-as-value");
       }
       case "neg": {
         const a = this.eval(n.a);
@@ -824,9 +959,18 @@ class Scope {
     }
   }
 
+  /** Another cell's value; its error says which cell it comes from. */
+  private read(key: string, ref: Ref): CellValue {
+    const v = this.book.value(key, ref);
+    if (v.kind !== "error" || v.info?.at) return v;
+    const cell = columnName(ref.col) + (ref.row + 1);
+    const at = key === this.key ? cell : `${key}!${cell}`;
+    return { ...v, info: { ...(v.info ?? { code: "error" }), at } };
+  }
+
   private binary(op: BinOp, a: CellValue, b: CellValue): CellValue {
-    if (a.kind === "error") throw new CellErr(a.error);
-    if (b.kind === "error") throw new CellErr(b.error);
+    if (a.kind === "error") fail(a);
+    if (b.kind === "error") fail(b);
     if (op === "&") return { kind: "text", text: this.text(a) + this.text(b) };
     if (COMPARE.includes(op)) {
       const c = compareValues(a, b);
@@ -857,8 +1001,8 @@ class Scope {
         return num(x.minus(y), fa?.date ? fa : noDate(mergeFmt(fa, fb)));
       case "*":
       case "/": {
-        if (op === "/" && y.isZero()) throw new CellErr("#DIV/0!");
-        return num(op === "*" ? x.times(y) : x.div(y), productFmt(fa, fb));
+        if (op === "/" && y.isZero()) throw new CellErr("#DIV/0!", "div-zero");
+        return num(op === "*" ? x.times(y) : x.div(y), productFmt(fa, fb, op));
       }
       default:
         return num(power(x, y), noDate(fa));
@@ -875,18 +1019,18 @@ class Scope {
       case "bool":
         return new D(v.value ? 1 : 0);
       case "error":
-        throw new CellErr(v.error);
+        return fail(v);
       case "text": {
         const n = parseCellValue(v.text, this.book.sheet(this.key).locale);
         if (n) return n.value;
-        throw new CellErr("#VALUE!");
+        throw new CellErr("#VALUE!", "not-number", { text: v.text });
       }
     }
   }
 
   private text(v: CellValue): string {
-    if (v.kind === "error") throw new CellErr(v.error);
-    return formatCellValue(v, this.book.sheet(this.key).locale);
+    if (v.kind === "error") fail(v);
+    return this.book.show(this.key, v);
   }
 
   private truth(v: CellValue): boolean {
@@ -895,7 +1039,7 @@ class Scope {
       const t = v.text.toUpperCase();
       if (TRUE_NAMES.has(t)) return true;
       if (FALSE_NAMES.has(t)) return false;
-      throw new CellErr("#VALUE!");
+      throw new CellErr("#VALUE!", "not-boolean", { text: v.text });
     }
     return !this.number(v).isZero();
   }
@@ -908,7 +1052,9 @@ class Scope {
     if (n.k === "range") {
       [r0, r1] = [Math.min(n.from.row, n.to.row), Math.max(n.from.row, n.to.row)];
       [c0, c1] = [Math.min(n.from.col, n.to.col), Math.max(n.from.col, n.to.col)];
-      if (r1 >= sheet.grid.length) throw new CellErr("#REF!");
+      if (r1 >= sheet.grid.length) {
+        throw new CellErr("#REF!", "out-of-table", { cell: columnName(c1) + (r1 + 1) });
+      }
     } else {
       [r0, r1] = [0, sheet.grid.length - 1];
       [c0, c1] = [Math.min(n.c0, n.c1), Math.max(n.c0, n.c1)];
@@ -921,7 +1067,7 @@ class Scope {
           if (key === this.key && r === this.self.row && c === this.self.col) continue;
           if (this.book.isTotalCell(key, r, c)) continue;
         }
-        out.push(this.book.value(key, { row: r, col: c }));
+        out.push(this.read(key, { row: r, col: c }));
       }
     }
     return out;
@@ -939,7 +1085,7 @@ class Scope {
     for (const a of args) {
       const fromCells = a.k === "range" || a.k === "cols" || a.k === "ref";
       for (const v of this.rangeOf(a)) {
-        if (v.kind === "error") throw new CellErr(v.error);
+        if (v.kind === "error") fail(v);
         if (v.kind === "number") {
           nums.push(v.value);
           fmt = nums.length === 1 ? v.fmt : mergeFmt(fmt, v.fmt);
@@ -958,10 +1104,13 @@ class Scope {
 
   private call(name: string, rawArgs: Node[]): CellValue {
     const fn = CANONICAL.get(name);
-    if (!fn) throw new CellErr("#NAME?");
+    if (!fn) throw new CellErr("#NAME?", "unknown-function", { name });
     const args = rawArgs.length === 0 && ABOVE_BY_DEFAULT.has(fn) ? this.aboveArgs() : rawArgs;
     const need = (min: number, max = min) => {
-      if (args.length < min || args.length > max) throw new CellErr("#VALUE!");
+      if (args.length < min || args.length > max) {
+        const count = min === max ? String(min) : max === Infinity ? `${min}+` : `${min}-${max}`;
+        throw new CellErr("#VALUE!", "arg-count", { name, count, got: String(args.length) });
+      }
     };
     const arg = (i: number) => this.eval(args[i]);
     const n = (i: number) => this.number(arg(i));
@@ -973,7 +1122,7 @@ class Scope {
       }
       case "AVERAGE": {
         const { nums, fmt } = this.numbers(args);
-        if (!nums.length) throw new CellErr("#DIV/0!");
+        if (!nums.length) throw new CellErr("#DIV/0!", "no-numbers");
         return num(sum(nums).div(nums.length), fmt);
       }
       case "MIN":
@@ -984,7 +1133,7 @@ class Scope {
       }
       case "MEDIAN": {
         const { nums, fmt } = this.numbers(args);
-        if (!nums.length) throw new CellErr("#NUM!");
+        if (!nums.length) throw new CellErr("#NUM!", "no-numbers");
         const s = [...nums].sort((a, b) => a.comparedTo(b));
         const mid = Math.floor(s.length / 2);
         return num(s.length % 2 ? s[mid] : s[mid - 1].plus(s[mid]).div(2), fmt);
@@ -1018,11 +1167,11 @@ class Scope {
           if (t?.kind === "number") {
             total = total.plus(t.value);
             fmt = count === 1 ? t.fmt : mergeFmt(fmt, t.fmt);
-          } else if (t?.kind === "error") throw new CellErr(t.error);
+          } else if (t?.kind === "error") fail(t);
         });
         if (fn === "COUNTIF") return num(new D(count));
         if (fn === "SUMIF") return num(total, fmt);
-        if (!count) throw new CellErr("#DIV/0!");
+        if (!count) throw new CellErr("#DIV/0!", "no-matches");
         return num(total.div(count), fmt);
       }
       case "IF": {
@@ -1045,11 +1194,11 @@ class Scope {
         const truths: boolean[] = [];
         for (const a of args) {
           for (const v of this.rangeOf(a)) {
-            if (v.kind === "error") throw new CellErr(v.error);
+            if (v.kind === "error") fail(v);
             if (v.kind !== "empty" && v.kind !== "text") truths.push(this.truth(v));
           }
         }
-        if (!truths.length) throw new CellErr("#VALUE!");
+        if (!truths.length) throw new CellErr("#VALUE!", "no-conditions");
         return { kind: "bool", value: fn === "AND" ? truths.every(Boolean) : truths.some(Boolean) };
       }
       case "NOT":
@@ -1085,7 +1234,7 @@ class Scope {
         need(2);
         const x = arg(0);
         const d = n(1);
-        if (d.isZero()) throw new CellErr("#DIV/0!");
+        if (d.isZero()) throw new CellErr("#DIV/0!", "div-zero");
         // The sign of the divisor, like Excel: MOD(-3; 2) is 1.
         const v = this.number(x);
         return num(v.minus(d.times(v.div(d).floor())), noDate(fmtOf(x)));
@@ -1098,13 +1247,35 @@ class Scope {
       case "SQRT": {
         need(1);
         const x = n(0);
-        if (x.isNeg()) throw new CellErr("#NUM!");
+        if (x.isNeg()) throw new CellErr("#NUM!", "sqrt-negative");
         return num(x.sqrt());
       }
       case "CONCAT": {
         const parts: string[] = [];
         for (const a of args) for (const v of this.rangeOf(a)) parts.push(this.text(v));
         return { kind: "text", text: parts.join("") };
+      }
+      case "CURRENCY": {
+        // `MONEDA(x)`, `MONEDA(x; 0)`, `MONEDA(x; "$")`, `MONEDA(x; 2; "$")`. Unlike Excel the
+        // result is still a number, so other formulas can add it up and the table sorts it.
+        need(1, 3);
+        let decimals = 2;
+        let symbol = "";
+        for (const i of [1, 2]) {
+          if (!args[i]) continue;
+          const v = arg(i);
+          if (v.kind === "text" && i === args.length - 1 && !parseCellValue(v.text, "es")) {
+            symbol = v.text.trim();
+          } else if (i === 1) {
+            decimals = this.number(v).trunc().toNumber();
+          } else throw new CellErr("#VALUE!", "currency-args");
+        }
+        if (decimals < 0 || decimals > 10) throw new CellErr("#VALUE!", "currency-decimals");
+        if (symbol.length > 5 || /\d/.test(symbol)) {
+          throw new CellErr("#VALUE!", "currency-symbol", { text: symbol });
+        }
+        const sym = symbol || this.book.defaultCurrency(this.key);
+        return num(n(0), currencyFmt(sym, this.book.shownLocale(this.key), decimals));
       }
       case "TODAY":
         need(0);
@@ -1117,7 +1288,7 @@ class Scope {
         const [y, m, d] = [n(0), n(1), n(2)].map((x) => x.trunc().toNumber());
         // Months and days past their end roll over, like Excel: DATE(2026; 13; 1) is 2027-01-01.
         const t = Date.UTC(y, m - 1, d);
-        if (!Number.isFinite(t)) throw new CellErr("#NUM!");
+        if (!Number.isFinite(t)) throw new CellErr("#NUM!", "bad-date");
         const serial = Math.round((t - EPOCH) / DAY_MS);
         return num(new D(serial), { ...PLAIN, date: this.book.dateStyle(this.key) });
       }
@@ -1132,15 +1303,15 @@ class Scope {
         need(2);
         return num(n(0).floor().minus(n(1).floor()));
     }
-    throw new CellErr("#NAME?");
+    throw new CellErr("#NAME?", "unknown-function", { name });
   }
 }
 
 function power(x: Dec, y: Dec): Dec {
-  if (x.isZero() && y.isNeg()) throw new CellErr("#DIV/0!");
-  if (x.isNeg() && !y.isInteger()) throw new CellErr("#NUM!");
+  if (x.isZero() && y.isNeg()) throw new CellErr("#DIV/0!", "div-zero");
+  if (x.isNeg() && !y.isInteger()) throw new CellErr("#NUM!", "root-negative");
   const v = x.pow(y);
-  if (!v.isFinite()) throw new CellErr("#NUM!");
+  if (!v.isFinite()) throw new CellErr("#NUM!", "too-big");
   return v;
 }
 
@@ -1239,12 +1410,16 @@ export function evaluateTable(
   const book = new Book(locale, ctx);
   // A named table is the same sheet whether reached from itself or from another table.
   const key = ctx.name?.toLowerCase() ?? "\u0000self";
-  const sheet = book.addSheet(key, grid);
+  book.addSheet(key, grid);
   return grid.map((cells, r) =>
     cells.map((raw, c): CellResult => {
       const value = book.value(key, { row: r, col: c });
-      if (!isFormula(raw) || !book.node(key, r, c)) return { formula: false, value, display: null };
-      return { formula: true, value, display: formatCellValue(value, sheet.locale) };
+      if (!isFormula(raw)) return { formula: false, value, display: null };
+      if (!book.node(key, r, c)) {
+        const why = parseOrWhy(raw).why;
+        return { formula: false, value, display: null, syntax: why };
+      }
+      return { formula: true, value, display: book.show(key, value) };
     }),
   );
 }
@@ -1386,14 +1561,14 @@ export function shiftFormula(formula: string, change: StructureChange, self: Ref
 }
 
 /** Cells a formula refers to in its own table, in order, for highlighting while it is edited. */
-export function formulaRefs(formula: string, locale: CalcLocale): { from: Ref; to: Ref }[] {
+export function formulaRefs(formula: string, _locale?: CalcLocale): { from: Ref; to: Ref }[] {
   if (!isFormula(formula)) return [];
   const body = formula.replace(/^\s*=/, "");
   let toks: Token[] = [];
   // Half-typed formulas: read as much as can be tokenized.
   for (let end = body.length; end > 0; end--) {
     try {
-      toks = tokenize(body.slice(0, end), locale);
+      toks = tokenize(body.slice(0, end));
       break;
     } catch {
       // shorten and retry

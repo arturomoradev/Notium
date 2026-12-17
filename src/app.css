@@ -4008,6 +4008,10 @@ button.primary:disabled {
   max-height: min(85vh, 720px);
   display: flex;
   flex-direction: column;
+  /* Clip the scrolling body and its scrollbar to the rounded corners, and keep the
+     scroll area clear of the bottom curve so rows and text aren't cut by it. */
+  overflow: hidden;
+  padding-bottom: 16px;
 }
 
 /* Smooth swipe-up animation for settings panel */
@@ -4817,6 +4821,7 @@ button.primary:disabled {
 :root.is-compact .settings-modal {
   max-height: 88dvh;
   width: 100%;
+  padding-bottom: 0;
   border-radius: 28px 28px 0 0;
   border: none;
   border-bottom: none;
@@ -6264,7 +6269,7 @@ button.primary {
   display: flex;
   align-items: flex-start;
   gap: 2px;
-  padding-left: calc(min(var(--indent, 0), 8) * 6px);
+  padding-left: calc(min(var(--indent, 0), 16) * 3px);
   border-radius: 14px;
   animation: task-row-in var(--motion-effects-default, 0.2s var(--m3-ease-effects)) both;
 }

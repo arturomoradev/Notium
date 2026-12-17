@@ -12,8 +12,8 @@ import {
 } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
-import { lang, t } from "../../../lib/i18n";
-import { calcMode, onCalcModeChange } from "./calcSetting";
+import { t } from "../../../lib/i18n";
+import { calcLocale, calcMode, onCalcModeChange, tableNumberOptions } from "./calcSetting";
 import { forceDecorationsEffect } from "../widgets/caches";
 import { collectNamedTables, columnName, evaluateTable } from "./tableCalc";
 import { unitLatex } from "./units";
@@ -148,15 +148,16 @@ function tableScope(state: EditorState): Map<string, Quantity> {
   const values = cached(key, () => {
     const out: [string, string][] = [];
     for (const [name, grid] of tables) {
-      evaluateTable(grid, lang, { name, tables }).forEach((row, r) =>
-        row.forEach((cell, c) => {
-          if (cell.value.kind === "number") {
-            out.push([
-              tableCellName(name, columnName(c), String(r + 1)),
-              cell.value.value.toString(),
-            ]);
-          }
-        }),
+      evaluateTable(grid, calcLocale(), { name, tables, ...tableNumberOptions() }).forEach(
+        (row, r) =>
+          row.forEach((cell, c) => {
+            if (cell.value.kind === "number") {
+              out.push([
+                tableCellName(name, columnName(c), String(r + 1)),
+                cell.value.value.toString(),
+              ]);
+            }
+          }),
       );
     }
     return out;
@@ -170,7 +171,7 @@ function scopeBefore(state: EditorState, pos: number): Map<string, Quantity> {
   const scope = tableScope(state);
   for (const f of scanFormulas(state)) {
     if (f.from >= pos) break;
-    const def = readDefinition(f.body, lang, scope);
+    const def = readDefinition(f.body, calcLocale(), scope);
     if (def) scope.set(def.name, def.value);
   }
   return scope;
@@ -190,12 +191,12 @@ const scopeKey = (scope: ReadonlyMap<string, Quantity>): string =>
   [...scope].map(([k, v]) => `${k}=${v.si.toString()}${v.unit ? unitLatex(v.unit) : ""}`).join(";");
 
 function completionFor(state: EditorState, f: Formula): FormulaCompletion | null {
-  const c = cached(`c\u0000${f.body}`, () => completeFormula(f.body, lang));
+  const c = cached(`c\u0000${f.body}`, () => completeFormula(f.body, calcLocale()));
   // Letters it doesn't know may be variables from earlier in the note: only then scan the note.
   if (c && !c.ok && c.reason === "unknown") {
     const scope = scopeBefore(state, f.from);
     return cached(`c\u0000${f.body}\u0000${scopeKey(scope)}`, () =>
-      completeFormula(f.body, lang, scope),
+      completeFormula(f.body, calcLocale(), scope),
     );
   }
   return c;
@@ -239,7 +240,9 @@ function staleMarks(state: EditorState, fixAt: (from: number) => void): Decorati
     const inline = !f.body.includes("\n") && state.sliceDoc(f.from, f.from + 2) !== "$$";
     if (inline) {
       const fix = cached("s" + key, () =>
-        findPendingFormula(f.body) ? null : (recalcFormula(f.body, lang, scope)?.text ?? null),
+        findPendingFormula(f.body)
+          ? null
+          : (recalcFormula(f.body, calcLocale(), scope)?.text ?? null),
       );
       if (fix !== null) {
         // After the formula, so it shows whether the formula is rendered or raw; a tap corrects it.
@@ -247,7 +250,7 @@ function staleMarks(state: EditorState, fixAt: (from: number) => void): Decorati
         marks.push(Decoration.widget({ widget, side: 1 }).range(f.to));
       }
     }
-    const def = cached("d" + key, () => readDefinition(f.body, lang, scope));
+    const def = cached("d" + key, () => readDefinition(f.body, calcLocale(), scope));
     if (def) scope.set(def.name, def.value);
   }
   return Decoration.set(marks);
@@ -269,13 +272,13 @@ export const recalcFormulas = (view: EditorView): boolean => {
   const scope = new Map<string, Quantity>();
   const changes: { from: number; to: number; insert: string }[] = [];
   for (const f of scanFormulas(state)) {
-    const edit = recalcFormula(f.body, lang, scope);
+    const edit = recalcFormula(f.body, calcLocale(), scope);
     let body = f.body;
     if (edit) {
       changes.push({ from: f.bodyFrom + edit.from, to: f.bodyFrom + edit.to, insert: edit.text });
       body = body.slice(0, edit.from) + edit.text + body.slice(edit.to);
     }
-    const def = readDefinition(body, lang, scope);
+    const def = readDefinition(body, calcLocale(), scope);
     if (def) scope.set(def.name, def.value);
   }
   if (changes.length) view.dispatch({ changes, annotations: calcAnnotations() });
@@ -414,7 +417,7 @@ class CalcPlugin {
     const state = this.view.state;
     const f = formulaStartingAt(state, from);
     if (!f || state.readOnly) return;
-    const edit = recalcFormula(f.body, lang, scopeBefore(state, f.from));
+    const edit = recalcFormula(f.body, calcLocale(), scopeBefore(state, f.from));
     if (!edit) return;
     this.view.dispatch({
       changes: { from: f.bodyFrom + edit.from, to: f.bodyFrom + edit.to, insert: edit.text },

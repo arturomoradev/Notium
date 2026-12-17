@@ -56,7 +56,7 @@ Reglas para no romper notas existentes:
 
 `parseCellNumber` lee `12`, `-3,5`, `1.234,56 €`, `$1,234.50`, `15 %`, `**42**`. El estilo (coma o punto decimal) se detecta **por tabla**: las celdas no ambiguas votan (`1.500,50` o `3,5` → español; `1,500.50` o `3.5` → inglés; `1.200` no vota). Si nada decide, se usa el idioma de la app. Así una nota en español se calcula bien aunque el sistema esté en inglés. El resultado se muestra con el mismo separador decimal, hasta 10 cifras significativas, sin separador de miles.
 
-En las fórmulas, `;` separa argumentos siempre (como el Excel español). `,` también, salvo en estilo español entre dígitos, donde es la coma decimal: `=A1*1,5` y `=SUMA(A1,B1)` funcionan las dos.
+En las fórmulas solo `;` separa argumentos (como el Excel español), en cualquier estilo de números; `,` y `.` entre dígitos son siempre decimales: `=A1*1,5`, `=A1*1.5`, `=SUMA(A1; B1)`. `=SUMA(A1,B1)` no es una fórmula válida y, al pasar el ratón, lo explica (cambio de diciembre de 2026, PR 43).
 
 ## 6. Fases
 

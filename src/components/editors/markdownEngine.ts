@@ -16,7 +16,12 @@ import {
   redo,
   undo,
 } from "@codemirror/commands";
-import { bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language";
+import {
+  bracketMatching,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+} from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { noteHighlightStyle } from "./widgets/codeHighlight";
@@ -43,7 +48,7 @@ import {
   type WikiCompletionEntry,
 } from "./widgets/caches";
 import { makeLivePreviewField } from "./widgets/liveDecorations";
-import { activeTableCell } from "./widgets/blockWidgets";
+import { activeTableCell, enterTableVertically } from "./widgets/blockWidgets";
 import {
   autoSumFormula,
   collectNamedTables,
@@ -54,6 +59,7 @@ import {
 } from "./calc/tableCalc";
 import { inlineTitle } from "./widgets/inlineTitle";
 import { latexCalc } from "./calc/calcExtension";
+import { calcLocale, tableNumberOptions } from "./calc/calcSetting";
 import { proofread } from "./proofread";
 import { languageMarks } from "./language";
 import { locateLine, parseTaskLine } from "../../lib/tasks/taskMeta";
@@ -76,6 +82,9 @@ export interface MarkdownEngine extends EditorEngine, FormattingEngine {
   /** Scrolls to line `index` (or where `raw` moved to), puts the caret at its end and flashes it. */
   revealLine(index: number, raw?: string): boolean;
 }
+
+/** One level of indentation: Tab, Shift+Tab and the toolbar indent buttons. */
+const INDENT = "    ";
 
 // Android keyboards read the raw "- [ ] " before the caret (CodeMirror uses EditContext
 // there) and see no sentence start, so the first letter of a task stays lowercase.
@@ -344,6 +353,8 @@ export function mountMarkdown(
       highlightSpecialChars(),
       history(),
       dropCursor(),
+      // Tab, Shift+Tab and the toolbar indent by 4 spaces (CodeMirror defaults to 2).
+      indentUnit.of(INDENT),
       indentOnInput(),
       syntaxHighlighting(noteHighlightStyle),
       bracketMatching(),
@@ -381,6 +392,9 @@ export function mountMarkdown(
             return indentMore(v);
           },
         },
+        // Up/Down step into a rendered table's cells instead of jumping over it.
+        { key: "ArrowDown", run: (v) => enterTableVertically(v, 1) },
+        { key: "ArrowUp", run: (v) => enterTableVertically(v, -1) },
         ...defaultKeymap,
         ...historyKeymap,
         { key: "Shift-Tab", run: indentLess },
@@ -558,9 +572,9 @@ export function mountMarkdown(
     for (let i = startLine.number; i <= endLine.number; i++) {
       const line = st.doc.line(i);
       if (increase) {
-        changes.push({ from: line.from, to: line.from, insert: "  " });
+        changes.push({ from: line.from, to: line.from, insert: INDENT });
       } else {
-        const lead = /^ {1,2}/.exec(line.text);
+        const lead = /^(?:\t| {1,4})/.exec(line.text);
         if (lead) changes.push({ from: line.from, to: line.from + lead[0].length, insert: "" });
       }
     }
@@ -649,9 +663,10 @@ export function mountMarkdown(
       const doc = view.state.doc.toString();
       const at = tableAt(doc, pos);
       if (!at) return;
-      const text = tableWithValues(at.rows, lang, {
+      const text = tableWithValues(at.rows, calcLocale(), {
         name: tableNameAfter(at.lines, at.last) ?? undefined,
         tables: collectNamedTables(at.lines),
+        ...tableNumberOptions(),
       });
       void navigator.clipboard
         ?.writeText(text)

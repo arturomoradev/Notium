@@ -2,7 +2,7 @@
 // Settings, variables and Ans are kept per device, like a real calculator keeps them when off.
 import Decimal from "decimal.js";
 import type { EditorView } from "@codemirror/view";
-import { lang } from "../../../lib/i18n";
+import { calcLocale } from "./calcSetting";
 import { formulaAt } from "./calcExtension";
 import type { CalcFailure } from "./latexCalc";
 import {
@@ -103,12 +103,12 @@ class SciCalcStore {
     const r = this.result;
     if (!r) return null;
     if (r.pair) {
-      const [a, b] = r.pair.map((x) => showResult(x, true, "decimal", lang, this.settings));
+      const [a, b] = r.pair.map((x) => showResult(x, true, "decimal", calcLocale(), this.settings));
       return /Pol/.test(r.resolved) ? `r=${a},\\ \\theta=${b}` : `x=${a},\\ y=${b}`;
     }
     return (
-      showResult(r.value, r.inexact, this.form, lang, this.settings) ??
-      showResult(r.value, r.inexact, "auto", lang, this.settings)
+      showResult(r.value, r.inexact, this.form, calcLocale(), this.settings) ??
+      showResult(r.value, r.inexact, "auto", calcLocale(), this.settings)
     );
   }
 
@@ -155,7 +155,7 @@ class SciCalcStore {
         const value = this.computeForStore();
         if (value === null) return;
         this.memory = { ...this.memory, [action.variable]: value };
-        this.flash = `${action.variable}=${showResult(value, true, "decimal", lang, this.settings)}`;
+        this.flash = `${action.variable}=${showResult(value, true, "decimal", calcLocale(), this.settings)}`;
         this.save();
         return;
       }
@@ -208,7 +208,7 @@ class SciCalcStore {
   execute(approx: boolean): boolean {
     const text = this.line.text;
     if (!text.trim()) return false;
-    const r = evaluateLine(text, lang, this.settings, this.memory, this.ans, { approx });
+    const r = evaluateLine(text, calcLocale(), this.settings, this.memory, this.ans, { approx });
     this.fresh = true;
     this.form = approx ? "decimal" : "auto";
     if (!r.ok) {
@@ -230,7 +230,10 @@ class SciCalcStore {
     const current = options.findIndex((f) => JSON.stringify(f) === JSON.stringify(this.form));
     for (let step = 1; step <= options.length; step++) {
       const next = options[(current + step) % options.length];
-      if (showResult(this.result.value, this.result.inexact, next, lang, this.settings) !== null) {
+      if (
+        showResult(this.result.value, this.result.inexact, next, calcLocale(), this.settings) !==
+        null
+      ) {
         this.form = next;
         return;
       }
@@ -325,7 +328,10 @@ class SciCalcStore {
       case "sd": {
         if (!this.fresh || !this.result) return;
         const next: ResultForm = /\\frac/.test(this.resultLatex ?? "") ? "decimal" : "fraction";
-        if (showResult(this.result.value, this.result.inexact, next, lang, this.settings) !== null)
+        if (
+          showResult(this.result.value, this.result.inexact, next, calcLocale(), this.settings) !==
+          null
+        )
           this.form = next;
         return;
       }
@@ -363,7 +369,7 @@ class SciCalcStore {
         if (value === null) return;
         const m = this.memory.M ?? new D(0);
         this.memory = { ...this.memory, M: cmd === "mPlus" ? m.plus(value) : m.minus(value) };
-        this.flash = `M=${showResult(this.memory.M, true, "decimal", lang, this.settings)}`;
+        this.flash = `M=${showResult(this.memory.M, true, "decimal", calcLocale(), this.settings)}`;
         this.save();
         return;
       }
@@ -424,7 +430,7 @@ class SciCalcStore {
     if (!r || !shown) return false;
     let formula: string;
     if (r.pair) {
-      const [a, b] = r.pair.map((x) => showResult(x, true, "decimal", lang, this.settings));
+      const [a, b] = r.pair.map((x) => showResult(x, true, "decimal", calcLocale(), this.settings));
       const deg = this.settings.angle === "deg" ? "^\\circ" : "";
       const lead = onlyResult ? "" : `$${r.resolved}$: `;
       formula = /Pol/.test(r.resolved)
@@ -434,11 +440,11 @@ class SciCalcStore {
       // ENG and °′″ are for reading here; the note gets the plain or fraction form.
       const noteResult =
         typeof this.form === "object" || this.form === "dms"
-          ? (showResult(r.value, r.inexact, "auto", lang, this.settings) as string)
+          ? (showResult(r.value, r.inexact, "auto", calcLocale(), this.settings) as string)
           : shown;
       formula = onlyResult
         ? `$${noteResultOnly(r.resolved, noteResult, this.settings)}$`
-        : `$${noteFormula(r.resolved, noteResult, lang, this.settings, this.memory, this.ans)}$`;
+        : `$${noteFormula(r.resolved, noteResult, calcLocale(), this.settings, this.memory, this.ans)}$`;
     }
     const state = view.state;
     let at = state.selection.main.head;

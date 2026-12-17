@@ -27,7 +27,16 @@
   import { marqueeEnabled, setMarqueeEnabled } from "../lib/marquee";
   import { proofreadEnabled, setProofreadEnabled } from "../lib/proofread/client";
   import ProofreadSettings from "./ProofreadSettings.svelte";
-  import { CALC_MODES, calcMode, setCalcMode } from "./editors/calc/calcSetting";
+  import {
+    CALC_MODES,
+    CURRENCIES,
+    NUMBER_STYLES,
+    calcMode,
+    currencyChoice,
+    numberStyle,
+    setCalcMode,
+  } from "./editors/calc/calcSetting";
+  import { saveCurrency, saveNumberStyle } from "../lib/stores/numberPrefs";
 
   type SettingsPage =
     "general" | "colors" | "toolbar" | "proofread" | "sync" | "attachments" | "trash" | "snippets";
@@ -261,6 +270,8 @@
 
   let sourceMode = $state(untrack(() => settings.source_mode));
   let latexCalc = $state(calcMode());
+  let numStyle = $state(numberStyle());
+  let currency = $state(currencyChoice());
   let theme = $state<"dark" | "light" | "system">(
     untrack(() =>
       settings.theme === "light" || settings.theme === "system" ? settings.theme : "dark",
@@ -581,6 +592,40 @@
                 class:active={latexCalc === m}
                 onclick={() => ((latexCalc = m), setCalcMode(m))}
                 >{t(`settings.latexCalc.${m}`)}</button
+              >
+            {/each}
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-label">
+            <strong>{t("settings.numberStyle")}</strong>
+            <span class="setting-hint">{t("settings.numberStyle.hint")}</span>
+          </div>
+          <div class="seg">
+            {#each NUMBER_STYLES as s (s)}
+              <button
+                type="button"
+                class:active={numStyle === s}
+                onclick={() => ((numStyle = s), saveNumberStyle(s))}
+                >{t(`settings.numberStyle.${s}`)}</button
+              >
+            {/each}
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="setting-label">
+            <strong>{t("settings.currency")}</strong>
+            <span class="setting-hint">{t("settings.currency.hint")}</span>
+          </div>
+          <div class="seg">
+            {#each CURRENCIES as c (c)}
+              <button
+                type="button"
+                class:active={currency === c}
+                onclick={() => ((currency = c), saveCurrency(c))}
+                >{c === "auto" ? t("settings.currency.auto") : c}</button
               >
             {/each}
           </div>

@@ -3,16 +3,24 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { lang, t } from "../../../lib/i18n";
+import type { Key } from "../../../lib/i18n/es";
 import { tableCellRanges, wrapMarkdownSelection } from "../markdownFormatting";
 
 export { tableCellRanges };
-import { calcMode } from "../calc/calcSetting";
+import {
+  calcLocale,
+  calcMode,
+  currencyChoice,
+  numberStyle,
+  tableNumberOptions,
+} from "../calc/calcSetting";
 import {
   autoSumFormula,
   evaluateTable,
   parseCellNumber,
   tableGrid,
   type CellResult,
+  type ErrorInfo,
 } from "../calc/tableCalc";
 import { formulaAssist } from "./tableFormulaAssist";
 import { attachTableHandles } from "./tableHandles";
@@ -92,12 +100,27 @@ function renderCell(cell: HTMLElement, raw: string, result?: CellResult): void {
   if (result?.formula && result.display !== null) {
     // The file keeps the formula; only the value is shown. Hover shows the formula.
     cell.classList.add("cm-cell-formula");
-    if (result.value.kind === "error") cell.classList.add("cm-cell-error");
-    cell.title = raw.replace(/\\\|/g, "|");
+    const formula = raw.replace(/\\\|/g, "|");
+    if (result.value.kind === "error") {
+      cell.classList.add("cm-cell-error");
+      // Hover says why (and from which cell), then the formula.
+      cell.title = `${explainError(result.value.info)}\n${formula}`;
+    } else cell.title = formula;
     cell.textContent = result.display;
     return;
   }
+  // `=…` that isn't valid formula syntax stays as text; hover says what's wrong.
+  if (result?.syntax) cell.title = explainError(result.syntax);
   appendInlineMarkdown(cell, raw.replace(/\\\|/g, "|"));
+}
+
+/** Why a formula failed, in the app language (`calc.why.*`). */
+function explainError(info: ErrorInfo | undefined): string {
+  const params = info?.params ?? {};
+  const key = `calc.why.${info?.code ?? "error"}` as Key;
+  const text = t(key, params);
+  const why = text === key ? t("calc.why.error") : text;
+  return info?.at ? t("calc.why.from", { cell: info.at, why }) : why;
 }
 
 const isDelimiterRow = (raw: string) => /^\s*\|?\s*:?-{3,}/.test(raw);
@@ -139,7 +162,11 @@ function tableResults(
   const kept = rows.map((raw, i) => [raw, i] as const).filter(([raw]) => !isDelimiterRow(raw));
   const grid = kept.map(([raw]) => tableCellRanges(raw).map((r) => cellText(raw, r)));
   if (!grid.some((cells) => cells.some((c) => /^=(?!=)/.test(c)))) return null;
-  const results = evaluateTable(grid, lang, { name: ctx.name, tables: ctx.tables });
+  const results = evaluateTable(grid, calcLocale(), {
+    name: ctx.name,
+    tables: ctx.tables,
+    ...tableNumberOptions(),
+  });
   return new Map(kept.map(([, i], k) => [i, results[k]]));
 }
 
@@ -158,10 +185,13 @@ export class MarkdownTableWidget extends WidgetType {
     super();
   }
   private readonly calc = calcMode() !== "off";
+  // A new number style or currency in Ajustes redraws the table.
+  private readonly numbers = `${numberStyle()}:${currencyChoice()}`;
   eq(other: MarkdownTableWidget): boolean {
     return (
       other.editable === this.editable &&
       other.calc === this.calc &&
+      other.numbers === this.numbers &&
       other.ctx.name === this.ctx.name &&
       other.ctx.deps === this.ctx.deps &&
       other.rows.join("\n") === this.rows.join("\n")
@@ -208,7 +238,10 @@ export class MarkdownTableWidget extends WidgetType {
         commitEdit: () => finishCellEdit?.(true),
         cellPos: (line, col) => tableCellPos(view, wrap, line, col),
         rows: () => currentTableRows(view, wrap),
-        editOptions: () => ({ locale: lang, ctx: wrapContext.get(wrap) }),
+        editOptions: () => ({
+          locale: calcLocale(),
+          ctx: { ...wrapContext.get(wrap), ...tableNumberOptions() },
+        }),
       });
     }
     return block;
@@ -491,7 +524,165 @@ function historyKey(e: KeyboardEvent): "undo" | "redo" | null {
   return null;
 }
 
-function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void {
+/**
+ * Scrolls just enough to show the cell being edited: the table sideways inside its own box, the
+ * note clear of the top bar and the floating toolbar (as the editor's scroll margins do). Only
+ * these two boxes move, never the window or the app's layout around the note.
+ */
+function revealCell(view: EditorView, cell: HTMLElement): void {
+  const wrap = cell.closest<HTMLElement>(".cm-table-wrap");
+  const box = cell.getBoundingClientRect();
+  if (wrap) {
+    const area = wrap.getBoundingClientRect();
+    if (box.left < area.left) wrap.scrollLeft -= area.left - box.left;
+    else if (box.right > area.right) {
+      wrap.scrollLeft += Math.min(box.right - area.right, box.left - area.left);
+    }
+  }
+  const scroller = view.scrollDOM.getBoundingClientRect();
+  const bar = document.querySelector(".top-controls")?.getBoundingClientRect();
+  const pill = document.querySelector(".toolbar-anchor .format-pill")?.getBoundingClientRect();
+  const top = Math.max(scroller.top, bar ? bar.bottom : scroller.top);
+  const bottom = Math.min(scroller.bottom, pill ? pill.top - 12 : scroller.bottom);
+  if (box.top < top) view.scrollDOM.scrollTop -= top - box.top;
+  else if (box.bottom > bottom) {
+    view.scrollDOM.scrollTop += Math.min(box.bottom - bottom, box.top - top);
+  }
+}
+
+/** The cell `rowStep` rows and `colStep` columns away in the rendered table, if any. */
+function neighbourCell(
+  wrap: HTMLElement,
+  cell: HTMLElement,
+  rowStep: number,
+  colStep: number,
+): HTMLElement | null {
+  if (colStep) {
+    const cells = Array.from(wrap.querySelectorAll<HTMLElement>("th, td"));
+    return cells[cells.indexOf(cell) + colStep] ?? null;
+  }
+  const tr = cell.parentElement as HTMLTableRowElement | null;
+  const rows = Array.from(wrap.querySelectorAll<HTMLTableRowElement>("tr"));
+  const row = tr ? rows[rows.indexOf(tr) + rowStep] : undefined;
+  if (!row) return null;
+  // A shorter row: its last cell, like a spreadsheet would keep you in the table.
+  const cells = Array.from(row.cells) as HTMLElement[];
+  return cells[Math.min(Number(cell.dataset.col), cells.length - 1)] ?? null;
+}
+
+/** The table's first and last line numbers; the hidden `^name` line under it counts as part of it. */
+function tableLines(view: EditorView, wrap: HTMLElement): { first: number; last: number } {
+  const doc = view.state.doc;
+  const first = doc.lineAt(view.posAtDOM(wrap)).number;
+  let last = first + currentTableRows(view, wrap).length - 1;
+  if (last < doc.lines && NAME_LINE_RE.test(doc.line(last + 1).text)) last++;
+  return { first, last };
+}
+
+/** Puts the editor's caret on the line just above (`-1`) or below (`1`) the table. */
+function leaveTable(view: EditorView, wrap: HTMLElement, side: -1 | 1): void {
+  const doc = view.state.doc;
+  const { first, last } = tableLines(view, wrap);
+  let anchor: number;
+  if (side < 0) {
+    anchor = first > 1 ? doc.line(first - 1).to : doc.line(first).from;
+  } else if (last < doc.lines) {
+    anchor = doc.line(last + 1).from;
+  } else {
+    // Nothing below the table: add an empty line to land on, as Obsidian does.
+    const end = doc.line(last).to;
+    view.dispatch({ changes: { from: end, insert: "\n" }, userEvent: "input" });
+    anchor = end + 1;
+  }
+  view.dispatch({ selection: { anchor }, scrollIntoView: true });
+  view.focus();
+}
+
+/**
+ * Whether the caret is on the textarea's first (`-1`) or last (`1`) wrapped line, where Up/Down
+ * leave the cell. Measured with a hidden copy of the textarea holding the text before the caret.
+ */
+function caretOnEdgeLine(input: HTMLTextAreaElement, side: -1 | 1): boolean {
+  const caret = input.selectionStart;
+  if (side < 0 ? caret === 0 : caret === input.value.length) return true;
+  const probe = input.cloneNode() as HTMLTextAreaElement;
+  probe.style.cssText = `position:absolute;visibility:hidden;height:auto;width:${input.clientWidth}px`;
+  input.parentElement!.append(probe);
+  probe.value = "";
+  const oneLine = probe.scrollHeight;
+  probe.value = input.value.slice(0, caret);
+  const before = probe.scrollHeight;
+  probe.value = input.value;
+  const all = probe.scrollHeight;
+  probe.remove();
+  return side < 0 ? before <= oneLine : before >= all;
+}
+
+/**
+ * Arrow keys move between cells like a spreadsheet once the caret is at the edge of the cell's
+ * text: Left at the start, Right at the end, Up on the first line, Down on the last one.
+ * Returns the cell to open (and where its caret goes) or which side of the table to leave by.
+ */
+function arrowTarget(
+  e: KeyboardEvent,
+  input: HTMLTextAreaElement,
+  wrap: HTMLElement,
+  cell: HTMLElement,
+): { cell: HTMLElement; caret: "start" | "end" } | { leave: -1 | 1 } | null {
+  if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return null;
+  if (input.selectionStart !== input.selectionEnd) return null;
+  const caret = input.selectionStart;
+  if (e.key === "ArrowLeft" && caret === 0) {
+    const next = neighbourCell(wrap, cell, 0, -1);
+    return next ? { cell: next, caret: "end" } : null;
+  }
+  if (e.key === "ArrowRight" && caret === input.value.length) {
+    const next = neighbourCell(wrap, cell, 0, 1);
+    return next ? { cell: next, caret: "start" } : null;
+  }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    const side = e.key === "ArrowUp" ? -1 : 1;
+    if (!caretOnEdgeLine(input, side)) return null;
+    const next = neighbourCell(wrap, cell, side, 0);
+    return next ? { cell: next, caret: "end" } : { leave: side };
+  }
+  return null;
+}
+
+/**
+ * Up/Down from the editor into a table: the line just above or below a rendered table opens its
+ * nearest row's first cell, so the arrows go through tables instead of jumping over them.
+ */
+export function enterTableVertically(view: EditorView, side: -1 | 1): boolean {
+  const range = view.state.selection.main;
+  if (!range.empty) return false;
+  const line = view.state.doc.lineAt(range.head);
+  const target = line.number + side;
+  if (target < 1 || target > view.state.doc.lines) return false;
+  // Only from the line's last (or first) wrapped line, like a normal Down/Up would leave it.
+  const moved = view.moveVertically(range, side > 0);
+  if (view.state.doc.lineAt(moved.head).number === line.number && moved.head !== range.head) {
+    return false;
+  }
+  for (const wrap of Array.from(view.contentDOM.querySelectorAll<HTMLElement>(".cm-table-wrap"))) {
+    const { first, last } = tableLines(view, wrap);
+    if (side > 0 ? first !== target : last !== target) continue;
+    const rows = wrap.querySelectorAll<HTMLTableRowElement>("tr");
+    const row = side > 0 ? rows[0] : rows[rows.length - 1];
+    const cell = row?.cells[0] as HTMLElement | undefined;
+    if (!cell?.classList.contains("cm-cell-editable")) return false;
+    editCell(view, wrap, cell);
+    return true;
+  }
+  return false;
+}
+
+function editCell(
+  view: EditorView,
+  wrap: HTMLElement,
+  cell: HTMLElement,
+  caret: "start" | "end" = "end",
+): void {
   // Save the cell being edited first; blur alone doesn't fire when the page lacks focus.
   finishCellEdit?.(true);
   const at = locateCell(view, wrap, cell);
@@ -517,8 +708,12 @@ function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void 
   grow();
   requestAnimationFrame(grow);
   input.addEventListener("input", grow);
-  input.focus();
-  input.setSelectionRange(original.length, original.length);
+  // No scroll here: the browser would scroll every ancestor to show the textarea, and the
+  // table is already on screen; a cell under the window's edge is brought in below.
+  input.focus({ preventScroll: true });
+  const at0 = caret === "start" ? 0 : original.length;
+  input.setSelectionRange(at0, at0);
+  revealCell(view, cell);
   let done = false;
   const assist = formulaAssist(wrap, input);
   /** The cell's text in the note: the original, or what was saved while the window was away. */
@@ -631,11 +826,21 @@ function editCell(view: EditorView, wrap: HTMLElement, cell: HTMLElement): void 
       view.focus();
     } else if (e.key === "Tab") {
       e.preventDefault();
-      const cells = Array.from(wrap.querySelectorAll<HTMLElement>("th, td"));
-      const next = cells[cells.indexOf(cell) + (e.shiftKey ? -1 : 1)];
+      const next = neighbourCell(wrap, cell, 0, e.shiftKey ? -1 : 1);
       finish(true, !next);
       if (next) editCell(view, wrap, next);
       else view.focus();
+    } else if (e.key.startsWith("Arrow")) {
+      const target = arrowTarget(e, input, wrap, cell);
+      if (!target) return;
+      e.preventDefault();
+      if ("leave" in target) {
+        finish(true);
+        leaveTable(view, wrap, target.leave);
+      } else {
+        finish(true);
+        editCell(view, wrap, target.cell, target.caret);
+      }
     }
   });
 }

@@ -4,7 +4,8 @@
   import "katex/dist/katex.min.css";
   import type { EditorView } from "@codemirror/view";
   import Icon from "./Icon.svelte";
-  import { lang, t } from "../../lib/i18n";
+  import { t } from "../../lib/i18n";
+  import { calcLocale } from "./calc/calcSetting";
   import { layout } from "../../lib/layout.svelte";
   import { editorStore } from "../../lib/stores/editor.svelte";
   import { pushBackHandler } from "../../lib/backStack";
@@ -13,6 +14,8 @@
   import { sciCalc } from "./calc/sciCalcStore.svelte";
   import { showResult } from "./calc/sciCalc";
 
+  // The number style of Ajustes (decimal comma or point), read when the pad opens.
+  const lang = calcLocale();
   const pad = keypad(lang);
   const top = Object.fromEntries(pad.top.map((k) => [k.id, k])) as Record<string, CalcKey>;
   const phone = layout.mobilePlatform;

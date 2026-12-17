@@ -41,7 +41,7 @@ Volver arriba: [[#Índice Rápido (Enlaces a Secciones Internas)]]
 ### Lista de viñetas
 - Primer elemento de lista
 - Segundo elemento con **énfasis** y \`código\`
-  - Subelemento indentado con \`Tab\`
+    - Subelemento indentado con \`Tab\`
 
 ### Lista numerada
 1. Paso inicial de configuración

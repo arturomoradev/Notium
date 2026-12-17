@@ -37,7 +37,7 @@ Back to the top: [[#Quick Index (Links to Internal Sections)]]
 ### Bulleted list
 - First list item
 - Second item with **emphasis** and \`code\`
-  - Sub-item indented with \`Tab\`
+    - Sub-item indented with \`Tab\`
 
 ### Numbered list
 1. Initial setup step

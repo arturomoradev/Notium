@@ -60,11 +60,16 @@ test("operator precedence, parentheses, power, percent, unary minus", () => {
   assert.deepEqual(shown(g), [["14", "20", "64", "4", "7", "2,5", "0,3"]]);
 });
 
-test("decimal comma vs argument separator", () => {
-  const g = [["2", "3", "=A1*1,5", "=SUM(A1,B1)", "=SUM(A1;B1;1,5)", "=SUM(A1, B1)"]];
-  assert.deepEqual(shown(g)[0].slice(2), ["3", "5", "6,5", "5"]);
-  const en = [["2", "3", "=A1*1.5", "=SUM(A1,B1,1.5)"]];
-  assert.deepEqual(shown(en, "en")[0].slice(2), ["3", "6.5"]);
+test("only ; separates arguments; , and . are decimal marks", () => {
+  const g = [["2", "3", "=A1*1,5", "=A1*1.5", "=SUM(A1;B1;1,5)", "=SUM(A1,B1)"]];
+  assert.deepEqual(shown(g)[0].slice(2), ["3", "3", "6,5", "=SUM(A1,B1)"]);
+  const en = [["2", "3", "=A1*1.5", "=A1*1,5", "=SUM(A1;B1;1.5)"]];
+  assert.deepEqual(shown(en, "en")[0].slice(2), ["3", "3", "6.5"]);
+  // A comma between arguments is not a formula, and says why on hover.
+  assert.deepEqual(evaluateTable(g, "es")[0][5].syntax, {
+    code: "syntax-comma",
+    params: undefined,
+  });
 });
 
 test("absolute references and lowercase work", () => {
@@ -192,7 +197,7 @@ test("IF, AND, OR, NOT and comparisons", () => {
   const g = [
     ["Nota", "Resultado", "Ok"],
     ["7", '=SI(A2>=5;"Aprobado";"Suspenso")', "=Y(A2>5;A2<10)"],
-    ["3", '=IF(A3>=5,"Aprobado","Suspenso")', "=O(A3>5;A3=3)"],
+    ["3", '=IF(A3>=5;"Aprobado";"Suspenso")', "=O(A3>5;A3=3)"],
     ["", '=IF(A4="";"vacío";"lleno")', "=NO(A2<5)"],
     ["abc", '=A5="ABC"', "=A2<>A3"],
   ];
@@ -350,4 +355,103 @@ test("refs of a formula being typed, for highlighting", () => {
   assert.deepEqual(formulaRefs("=A1+ventas!B2+(", "es"), [
     { from: { row: 0, col: 0 }, to: { row: 0, col: 0 } },
   ]);
+});
+
+test("MONEDA formats a result as money and keeps it a number", () => {
+  const grid = (f) => [
+    ["A", "B"],
+    ["x", "750 €"],
+    ["y", f],
+    ["z", "=B3+1"],
+  ];
+  const s = (f, ctx) => {
+    const r = evaluateTable(grid(f), "es", ctx);
+    return [r[2][1].display, r[3][1].display];
+  };
+  assert.deepEqual(s("=MONEDA(500*1,5)"), ["750,00 €", "751,00 €"]);
+  assert.equal(s("=MONEDA(500*1,5; 0)")[0], "750 €");
+  assert.equal(s('=MONEDA(500*1,5; "$")')[0], "750,00 $");
+  assert.equal(s('=MONEDA(1234,5; 2; "USD")')[0], "1.234,50 USD");
+  assert.equal(s("=CURRENCY(10/3)")[0], "3,33 €");
+  assert.equal(s("=DOLLAR(1)")[0], "1,00 €");
+  assert.equal(s('=MONEDA(1; "$"; 2)')[0], "#VALUE!");
+  assert.equal(s("=MONEDA(1; -1)")[0], "#VALUE!");
+  // Default currency from Ajustes, and the English position.
+  assert.equal(s("=MONEDA(750)", { currency: "$" })[0], "750,00 $");
+  const en = evaluateTable([["A"], ["1,500.50"], ["=MONEDA(A2*2)"], ['=CURRENCY(5; "€")']], "en");
+  assert.equal(en[2][0].display, "$3,001.00");
+  assert.equal(en[3][0].display, "€5.00");
+});
+
+test("currency signs written in a formula", () => {
+  const at1 = (f, locale = "es") => evaluateTable([["A"], [f]], locale)[1][0].display;
+  assert.equal(at1("=500 €*1,5"), "750 €");
+  assert.equal(at1("=500€+1"), "501€");
+  assert.equal(at1("=€500*1,5"), "€750");
+  assert.equal(at1("=$10*3", "en"), "$30");
+  assert.equal(at1("=1200 €"), "1.200 €");
+  // `$A$1` is still a reference.
+  assert.equal(evaluateTable([["7"], ["=$A$1*2"]], "es")[1][0].display, "14");
+});
+
+test("mixed currencies follow the meaning, not the order", () => {
+  const grid = (f) => [
+    ["A", "B", "C"],
+    ["x", "2 €", "5 $"],
+    ["y", "750 €", "250 €"],
+    ["z", f, ""],
+  ];
+  const v = (f) => evaluateTable(grid(f), "es")[3][1].display;
+  assert.equal(v("=B2+C2"), "#VALUE!");
+  assert.equal(v("=SUMA(B2:C2)"), "#VALUE!");
+  assert.equal(v("=B3+C3"), "1.000 €");
+  assert.equal(v("=B2/C2"), "0,4");
+  assert.equal(v("=C2/B2"), "2,5");
+  assert.equal(v("=B3/C3"), "3");
+  assert.equal(v("=B2*C2"), "10");
+  assert.equal(v("=1/B2"), "0,5");
+  assert.equal(v("=B3*2"), "1.500 €");
+  assert.equal(v("=2*B3"), "1.500 €");
+  assert.equal(v('=MONEDA(B3/C2; "$")'), "150,00 $");
+});
+
+test("a fixed number style shows every result in it", () => {
+  const grid = [
+    ["A", "B"],
+    ["x", "1.200"],
+    ["y", "750 €"],
+    ["s", "=A2"],
+  ];
+  const at2 = (f, ctx) => evaluateTable([...grid, ["z", f]], "es", ctx)[4][1].display;
+  assert.equal(at2("=B2*2"), "2.400");
+  assert.equal(at2("=B2*2", { display: "en" }), "2,400");
+  assert.equal(at2("=B3*2", { display: "en" }), "€1,500");
+  assert.equal(at2("=B2/7", { display: "en" }), "171.4285714");
+  assert.equal(at2("=B2*2", { display: "es" }), "2.400");
+  // Plain results group their thousands in a fixed style.
+  assert.equal(
+    evaluateTable([["A"], ["1500"], ["=A2*2"]], "es", { display: "es" })[2][0].display,
+    "3.000",
+  );
+});
+
+test("errors say why, and where they come from", () => {
+  const g = [
+    ["A", "B", "C"],
+    ["2 €", "5 $", "texto"],
+    ["=A2+B2", "=A3*2", "=C2+1"],
+    ["=FOO(1)", "=Z99", "=MONEDA()"],
+    ["=1/0", "=B4", "=SUMA(A2"],
+  ];
+  const r = evaluateTable(g, "es");
+  const why = (row, col) => r[row][col].value.info;
+  assert.deepEqual(why(2, 0), { code: "currency-mix", params: { a: "€", b: "$" } });
+  assert.deepEqual(why(2, 1), { code: "currency-mix", params: { a: "€", b: "$" }, at: "A3" });
+  assert.deepEqual(why(2, 2), { code: "not-number", params: { text: "texto" } });
+  assert.deepEqual(why(3, 0), { code: "unknown-function", params: { name: "FOO" } });
+  assert.deepEqual(why(3, 1), { code: "out-of-table", params: { cell: "Z99" } });
+  assert.equal(why(3, 2).code, "arg-count");
+  assert.equal(why(4, 0).code, "div-zero");
+  assert.equal(why(4, 1).at, "B4");
+  assert.equal(r[4][2].syntax.code, "syntax-paren");
 });
