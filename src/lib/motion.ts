@@ -91,3 +91,86 @@ export function exitFade(_node: Element, { scale = 0.95 }: { scale?: number } = 
     css: (t: number) => `opacity: ${t}; transform: scale(${scale + (1 - scale) * t});`,
   };
 }
+
+// ── Springs ─────────────────────────────────────────────────────────────────────────────
+// Material 3 Expressive describes motion as springs (stiffness + damping ratio) rather than
+// curves. Canvas animations that follow the finger (the graph view) use these so they can be
+// retargeted mid-flight without a jump, which a fixed-length curve can't do.
+
+export type SpringToken =
+  "spatial-fast" | "spatial-default" | "spatial-slow" | "spatial-smooth" | "effects-fast";
+
+/** M3 Expressive spring tokens: stiffness (per s²) and damping ratio (1 = no bounce). */
+const SPRINGS: Record<SpringToken, { stiffness: number; damping: number }> = {
+  "spatial-fast": { stiffness: 800, damping: 0.6 },
+  "spatial-default": { stiffness: 380, damping: 0.8 },
+  "spatial-slow": { stiffness: 200, damping: 0.8 },
+  // No bounce, for motion driven by many small inputs in a row (wheel zoom), where an
+  // overshoot on every notch would read as jitter rather than playfulness.
+  "spatial-smooth": { stiffness: 420, damping: 1 },
+  "effects-fast": { stiffness: 3800, damping: 1 },
+};
+
+/**
+ * A 1-D damped spring. Set `target`, call `step(dt)` each frame, read `value`. Under
+ * `--motion-speed` the stiffness grows so the spring settles in the same scaled time as the
+ * curve tokens; with reduced motion (spatial duration 0) it jumps straight to the target.
+ */
+export class Spring {
+  value: number;
+  velocity = 0;
+  target: number;
+  private stiffness: number;
+  private dampingCoeff: number;
+  private instant: boolean;
+
+  constructor(value: number, token: SpringToken = "spatial-default", speed = motionSpeed()) {
+    this.value = value;
+    this.target = value;
+    const { stiffness, damping } = SPRINGS[token];
+    this.instant = speed <= 0;
+    this.stiffness = this.instant ? 0 : stiffness / (speed * speed);
+    this.dampingCoeff = 2 * damping * Math.sqrt(this.stiffness);
+  }
+
+  /** True once it's at rest on the target (within half a hundredth of a unit). */
+  get settled(): boolean {
+    return Math.abs(this.target - this.value) < 0.005 && Math.abs(this.velocity) < 0.05;
+  }
+
+  /** Jumps to `v` with no motion. */
+  set(v: number): void {
+    this.value = this.target = v;
+    this.velocity = 0;
+  }
+
+  /** Advances by `dt` seconds; returns the new value. */
+  step(dt: number): number {
+    if (this.instant || this.settled) {
+      this.value = this.target;
+      this.velocity = 0;
+      return this.value;
+    }
+    // Semi-implicit Euler in ≤4 ms slices: stable for these stiffnesses even on a dropped frame.
+    let left = Math.min(dt, 0.1);
+    while (left > 0) {
+      const h = Math.min(left, 0.004);
+      const force =
+        -this.stiffness * (this.value - this.target) - this.dampingCoeff * this.velocity;
+      this.velocity += force * h;
+      this.value += this.velocity * h;
+      left -= h;
+    }
+    return this.value;
+  }
+}
+
+/**
+ * The global speed factor (`--motion-speed`, 0.8 by default) as the springs need it: 0 under
+ * reduced motion, where the spatial tokens read as 0 ms.
+ */
+export function motionSpeed(): number {
+  if (typeof document === "undefined") return 1;
+  const spatial = motion("spatial-default").duration;
+  return spatial <= 0 ? 0 : spatial / FALLBACK["spatial-default"].duration;
+}

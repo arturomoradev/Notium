@@ -835,6 +835,7 @@ export const en: Record<Key, string> = {
   "graph.zoomIn": "Zoom in",
   "graph.zoomOut": "Zoom out",
   "graph.fit": "Fit all",
+  "graph.unpinAll": "Release moved notes back into the layout",
   "graph.empty": "There are no notes in this vault yet.",
   "graph.noneShown": "No note has links yet. Turn on “Orphans” to see them all.",
   "menu.graph": "🕸 Graph view",

@@ -21,6 +21,7 @@ import {
 } from "./listWidgets";
 import { parseTaskLine, type ParsedTask } from "../../../lib/tasks/taskMeta";
 import { imageProtection } from "./imageActions";
+import { findInlineMarks } from "./inlineMarks";
 import {
   AttachmentWidget,
   ExternalImageWidget,
@@ -525,29 +526,31 @@ export function buildLiveDecorations(
       );
     }
 
-    // 7. Inline typography marks (`**bold**`, `*italic*`, `~~strike~~`, `==highlight==`)
-    addInlineMark(start, text, /\*\*([^*\n]+?)\*\*/g, 2, "cm-bold", decos, isOccupied, occupy);
-    addInlineMark(
-      start,
-      text,
-      /(?<!\*)\*([^*\n]+?)\*(?!\*)/g,
-      1,
-      "cm-italic",
-      decos,
-      isOccupied,
-      occupy,
-    );
-    addInlineMark(start, text, /~~([^~\n]+?)~~/g, 2, "cm-strike", decos, isOccupied, occupy);
-    addInlineMark(start, text, /==([^=\n]+?)==/g, 2, "cm-highlight", decos, isOccupied, occupy);
+    // 7. Inline typography marks (`**bold**`, `*italic*`, `_italic_`, `~~strike~~`, `==highlight==`).
+    // They may wrap whole elements drawn above, like a formula chip in `**negativo por $18.000$ €**`.
+    for (const mk of findInlineMarks(text, occupied)) {
+      const innerFrom = start + mk.from + mk.markerLen;
+      const innerTo = start + mk.to - mk.markerLen;
+      decos.push(Decoration.replace({}).range(start + mk.from, innerFrom));
+      decos.push(Decoration.mark({ class: mk.cls }).range(innerFrom, innerTo));
+      decos.push(Decoration.replace({}).range(innerTo, start + mk.to));
+    }
 
     // Elements touching the cursor (edges included) stay raw, so `*a*` renders once you type past it.
     if (col >= 0) {
-      for (const [a, b] of occupied.slice(inlineFrom)) {
+      // Elements nested inside one (a formula inside bold) stay drawn unless the caret touches them too.
+      const inline = occupied.slice(inlineFrom);
+      for (const [a, b] of inline) {
         if (col < a || col > b) continue;
         if (images.some(([x, y]) => x === a && y === b)) continue;
+        const kept = inline.filter(
+          ([x, y]) => x >= a && y <= b && (x !== a || y !== b) && (col < x || col > y),
+        );
         for (let k = decos.length - 1; k >= lineDecosFrom; k--) {
           const d = decos[k];
-          if (d.from < d.to && d.from >= start + a && d.to <= start + b) decos.splice(k, 1);
+          if (!(d.from < d.to && d.from >= start + a && d.to <= start + b)) continue;
+          if (kept.some(([x, y]) => d.from >= start + x && d.to <= start + y)) continue;
+          decos.splice(k, 1);
         }
       }
       // The inline formula under the caret shows raw, with its render floating just below it.

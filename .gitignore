@@ -19,6 +19,7 @@ vite.config.ts.timestamp-*
 *.apk
 *.aab
 *.idsig
+/release-artifacts
 
 # OS
 .DS_Store

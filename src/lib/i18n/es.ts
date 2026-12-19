@@ -841,6 +841,7 @@ export const es = {
   "graph.zoomIn": "Acercar",
   "graph.zoomOut": "Alejar",
   "graph.fit": "Encuadrar todo",
+  "graph.unpinAll": "Devolver las notas movidas a su sitio",
   "graph.empty": "Aún no hay notas en este vault.",
   "graph.noneShown": "Ninguna nota tiene enlaces todavía. Activa «Huérfanas» para verlas todas.",
   "menu.graph": "🕸 Vista de grafo",

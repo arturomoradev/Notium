@@ -51,3 +51,30 @@ test("a 3000-note vault settles quickly", () => {
   const perTick = (performance.now() - t0) / 60;
   assert.ok(perTick < 40, `tick took ${perTick.toFixed(1)} ms`);
 });
+
+test("springs settle on their target, bounce when expressive and snap with reduced motion", async () => {
+  const { Spring } = await import("../src/lib/motion.ts");
+  const run = (s, seconds) => {
+    let peak = -Infinity;
+    for (let t = 0; t < seconds; t += 1 / 60) peak = Math.max(peak, s.step(1 / 60));
+    return peak;
+  };
+  const bouncy = new Spring(0, "spatial-fast", 1);
+  bouncy.target = 100;
+  const peak = run(bouncy, 2);
+  assert.ok(peak > 101, `fast spatial spring should overshoot, peaked at ${peak}`);
+  assert.ok(bouncy.settled && Math.abs(bouncy.value - 100) < 0.01);
+
+  // Retargeting mid-flight keeps the velocity instead of jumping.
+  const s = new Spring(0, "spatial-default", 1);
+  s.target = 50;
+  run(s, 0.1);
+  const before = s.value;
+  s.target = -50;
+  s.step(1 / 60);
+  assert.ok(Math.abs(s.value - before) < 10, "no jump on retarget");
+
+  const still = new Spring(0, "spatial-default", 0);
+  still.target = 10;
+  assert.equal(still.step(1 / 60), 10);
+});

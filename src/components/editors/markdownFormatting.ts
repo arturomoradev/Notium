@@ -51,7 +51,13 @@ export function wrapMarkdownSelection(
     };
   }
   if (!selected) return insertMarkdown(doc, from, to, marker + marker, size);
-  const text = `${marker}${selected}${marker}`;
+  // Spaces at the edges of the selection stay outside the markers: `**texto **` is not bold.
+  const core = selected.trim();
+  if (!core)
+    return insertMarkdown(doc, from, to, selected + marker + marker, selected.length + size);
+  const lead = selected.slice(0, selected.length - selected.trimStart().length);
+  const trail = selected.slice(selected.trimEnd().length);
+  const text = `${lead}${marker}${core}${marker}${trail}`;
   return { doc: doc.slice(0, from) + text + doc.slice(to), anchor: from, head: from + text.length };
 }
 

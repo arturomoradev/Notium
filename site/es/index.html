@@ -1516,12 +1516,14 @@
             <div class="cta">
               <a
                 class="btn btn-primary"
-                href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-windows-x64.exe"
+                id="dl-win"
+                href="https://github.com/arturomoradev/Notium/releases/latest"
                 >Windows</a
               >
               <a
                 class="btn btn-ghost"
-                href="https://github.com/arturomoradev/Notium/releases/latest/download/Notium-android.apk"
+                id="dl-apk"
+                href="https://github.com/arturomoradev/Notium/releases/latest"
                 >Android</a
               >
             </div>
@@ -1601,6 +1603,29 @@
             } catch (e) {}
           });
         });
+      })();
+
+      // Stable downloads: file names carry the version (Notium-0.2.4-windows-x64.exe), so
+      // releases/latest/download/<name> cannot point at them. Resolve them from the API;
+      // the static links open the latest release page instead.
+      (function () {
+        fetch("https://api.github.com/repos/arturomoradev/Notium/releases/latest")
+          .then(function (r) {
+            if (!r.ok) throw r.status;
+            return r.json();
+          })
+          .then(function (rel) {
+            [
+              ["dl-win", /windows-x64\.exe$/i],
+              ["dl-apk", /android\.apk$/i],
+            ].forEach(function (p) {
+              var a = rel.assets.filter(function (x) {
+                return p[1].test(x.name);
+              })[0];
+              if (a) document.getElementById(p[0]).href = a.browser_download_url;
+            });
+          })
+          .catch(function () {}); // keep the static fallback links
       })();
 
       // Newest prerelease from GitHub (there is no releases/latest URL for prereleases).
