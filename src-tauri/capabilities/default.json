@@ -6,6 +6,25 @@
   "permissions": [
     "core:default",
     "opener:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "discord:*" },
+        { "url": "figma:*" },
+        { "url": "geo:*" },
+        { "url": "msteams:*" },
+        { "url": "notion:*" },
+        { "url": "obsidian:*" },
+        { "url": "slack:*" },
+        { "url": "sms:*" },
+        { "url": "spotify:*" },
+        { "url": "steam:*" },
+        { "url": "tg:*" },
+        { "url": "vscode:*" },
+        { "url": "whatsapp:*" },
+        { "url": "zoommtg:*" }
+      ]
+    },
     "notification:default",
     "allow-vault-init",
     "allow-vault-open",

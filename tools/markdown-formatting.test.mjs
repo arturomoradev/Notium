@@ -6,6 +6,7 @@ import {
   moveMarkdownTableLine,
   isolateMarkdownFrontmatter,
   stitchMarkdownFrontmatter,
+  stripMarkdown,
   toggleMarkdownPrefix,
   wrapMarkdownSelection,
 } from "../src/components/editors/markdownFormatting.ts";
@@ -307,4 +308,14 @@ test("table menu: alignment toggles on the delimiter row", () => {
   assert.equal(tableOf(e.doc)[1], "| --- | ---: | --- |");
   e = editMarkdownTable(e.doc, e.anchor, "align-right");
   assert.equal(tableOf(e.doc)[1], "| --- | --- | --- |");
+});
+
+test("stripMarkdown leaves plain text line by line", () => {
+  assert.equal(
+    stripMarkdown("# Título\n- [ ] **a** y *b*\n> [!note] cita\n\n1. ==uno== ~~dos~~ `x`"),
+    "Título\na y b\ncita\n\n1. uno dos x",
+  );
+  assert.equal(stripMarkdown("[[Nota|alias]] [[Ideas]] [web](https://e.com)"), "alias Ideas web");
+  assert.equal(stripMarkdown("```js\nconst a = b * c * d;\n```"), "const a = b * c * d;");
+  assert.equal(stripMarkdown("snake_case 2 * 3 * 4 a-b"), "snake_case 2 * 3 * 4 a-b");
 });

@@ -749,6 +749,10 @@ export const es = {
   "block.zoomOut": "Alejar",
   "block.zoomIn": "Acercar",
   "block.zoomReset": "Restablecer zoom",
+  "link.menu": "Opciones de enlace",
+  "link.open": "Abrir enlace",
+  "link.copy": "Copiar enlace",
+  "link.edit": "Editar enlace",
   "image.view": "Ver a pantalla completa",
   "image.download": "Descargar imagen",
   "image.replace": "Reemplazar imagen",
@@ -919,6 +923,20 @@ export const es = {
   "tasks.repeat.hint":
     "Al completarla se crea la siguiente encima, con la fecha y el recordatorio movidos.",
   "tasks.completed": "Completada",
+  "editor.menu": "Menú de la nota",
+  "editor.menu.noteLink": "Añadir enlace",
+  "editor.menu.externalLink": "Añadir enlace externo",
+  "editor.menu.format": "Formato",
+  "editor.menu.paragraph": "Párrafo",
+  "editor.menu.insert": "Insertar",
+  "editor.menu.body": "Texto normal",
+  "editor.menu.callout": "Callout",
+  "editor.menu.table": "Tabla",
+  "editor.menu.date": "Fecha actual",
+  "editor.menu.time": "Hora actual",
+  "editor.menu.pastePlain": "Pegar como texto sin formato",
+  "editor.menu.selectAll": "Seleccionar todo",
+  "editor.menu.pasteBlocked": "No se puede leer el portapapeles. Pega con {keys}.",
 };
 
 export type Key = keyof typeof es;

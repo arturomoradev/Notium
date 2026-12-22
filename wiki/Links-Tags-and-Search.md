@@ -17,6 +17,8 @@ Typing `[[`, `[[#` or `[[Note#` opens autocomplete for notes and sections. Click
 
 Standard Markdown links like `[text](https://example.com)` work too and open in your browser.
 
+Plain addresses (`https://…`, `www.…`, `mailto:…` or app ones like `spotify:…`) show as links: click or tap to open them, right-click or long-press to open, copy or edit them. Pasting an address over selected text turns that text into the link.
+
 ## Backlinks panel
 
 The right panel shows, for the open note:

@@ -47,6 +47,13 @@ pub fn run() {
                 }
             }
         });
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // Created in `setup` instead, with clipboard access (the configuration has no such option).
+    #[cfg(windows)]
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
+    }
     let app = builder
         // Opens http(s) links in the system browser; the webview ignores target="_blank".
         .plugin(tauri_plugin_opener::init())
@@ -74,6 +81,14 @@ pub fn run() {
             }
             #[cfg(windows)]
             win_shortcut::ensure_start_menu_shortcut(app.config().identifier.clone());
+            // "Paste" in the note's right-click menu reads the clipboard; without this WebView2
+            // asks for permission first.
+            #[cfg(windows)]
+            for window in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app, window)?
+                    .enable_clipboard_access()
+                    .build()?;
+            }
             #[cfg(windows)]
             tray::setup(app)?;
             // A click on one of Notium's notifications (task reminder, update notice) brings
@@ -159,7 +174,7 @@ pub fn run() {
             opened_files::take_opened_files,
             opened_files::opened_file_save,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| {

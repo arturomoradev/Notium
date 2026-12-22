@@ -27,6 +27,8 @@ import { attachTableHandles } from "./tableHandles";
 import { calloutCollapsedState } from "./caches";
 import { codeLanguageLabel, renderHighlightedCode } from "./codeHighlight";
 import { addEditButton, addViewerActions, openBlockSource } from "./blockViewer";
+import { linkElement } from "./linkActions";
+import { findLinks, type FoundLink } from "../../../lib/links/externalLinks";
 
 /**
  * Vertical gap around a block widget, as padding on a wrapper: CodeMirror ignores
@@ -41,14 +43,52 @@ export function blockGap(el: HTMLElement): HTMLElement {
 
 // Same marks and classes as the live preview; built with DOM nodes so cell text is never parsed as HTML.
 const INLINE_MD =
-  /`([^`]+?)`|\[\[([^\[\]]+)\]\]|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*(.+?)\*\*|(?<!\*)\*([^*]+?)\*(?!\*)|~~(.+?)~~|==(.+?)==/g;
+  /`([^`]+?)`|\[\[([^\[\]]+)\]\]|\*\*(.+?)\*\*|(?<!\*)\*([^*]+?)\*(?!\*)|~~(.+?)~~|==(.+?)==/g;
 
-export function appendInlineMarkdown(parent: HTMLElement, text: string): void {
+/** `text` with its links to the outside drawn; `labels` draws the text of `[label](url)`. */
+function appendLinks(
+  parent: HTMLElement,
+  text: string,
+  links: FoundLink[],
+  labels: (parent: HTMLElement, text: string) => void,
+): void {
   let last = 0;
-  for (const m of text.matchAll(INLINE_MD)) {
-    parent.append(text.slice(last, m.index));
+  for (const link of links) {
+    parent.append(text.slice(last, link.from));
+    const a = linkElement(link.href);
+    if (link.label !== undefined) labels(a, link.label);
+    else a.textContent = text.slice(link.from, link.to);
+    parent.append(a);
+    last = link.to;
+  }
+  parent.append(text.slice(last));
+}
+
+/** `links: false` inside a link's own text, which can't hold another link. */
+export function appendInlineMarkdown(parent: HTMLElement, text: string, links = true): void {
+  const raw = [...text.matchAll(/`[^`]+?`|\[\[[^\[\]]+\]\]/g)].map((m): [number, number] => [
+    m.index,
+    m.index + m[0].length,
+  ]);
+  const found = links ? findLinks(text, raw) : [];
+  // Links are hidden from the marks, so a `*` or `==` inside an address never starts one.
+  let masked = text;
+  for (const l of found)
+    masked = masked.slice(0, l.from) + "\uFFFC".repeat(l.to - l.from) + masked.slice(l.to);
+  const plain = (from: number, to: number) =>
+    appendLinks(
+      parent,
+      text.slice(from, to),
+      found
+        .filter((l) => l.from >= from && l.to <= to)
+        .map((l) => ({ ...l, from: l.from - from, to: l.to - from })),
+      (el, label) => appendInlineMarkdown(el, label, false),
+    );
+  let last = 0;
+  for (const m of masked.matchAll(INLINE_MD)) {
+    plain(last, m.index);
     last = m.index + m[0].length;
-    const [, code, wiki, label, href, bold, italic, strike, mark] = m;
+    const [, code, wiki, bold, italic, strike] = m;
     if (code !== undefined) {
       const el = document.createElement("code");
       el.className = "cm-inline-code";
@@ -58,14 +98,6 @@ export function appendInlineMarkdown(parent: HTMLElement, text: string): void {
       const el = document.createElement("span");
       el.className = "cm-wiki-link";
       el.textContent = wiki.split("|").pop()!.trim();
-      parent.append(el);
-    } else if (href !== undefined) {
-      const el = document.createElement("a");
-      el.className = "cm-rendered-link";
-      el.href = href;
-      el.target = "_blank";
-      el.rel = "noopener noreferrer";
-      appendInlineMarkdown(el, label);
       parent.append(el);
     } else {
       const el = document.createElement("span");
@@ -77,11 +109,12 @@ export function appendInlineMarkdown(parent: HTMLElement, text: string): void {
             : strike !== undefined
               ? "cm-strike"
               : "cm-highlight";
-      appendInlineMarkdown(el, bold ?? italic ?? strike ?? mark);
+      const marker = italic !== undefined ? 1 : 2;
+      appendInlineMarkdown(el, text.slice(m.index + marker, last - marker), links);
       parent.append(el);
     }
   }
-  parent.append(text.slice(last));
+  plain(last, text.length);
 }
 
 const cellText = (line: string, [a, b]: [number, number]) => line.slice(a, b).trim();
@@ -1023,7 +1056,8 @@ export class CalloutWidget extends WidgetType {
     if (this.bodyLines.length > 0) {
       body = document.createElement("div");
       body.className = "cm-callout-body";
-      body.textContent = this.bodyLines.join("\n");
+      const text = this.bodyLines.join("\n");
+      appendLinks(body, text, findLinks(text), (el, label) => el.append(label));
       if (collapsed) body.style.display = "none";
       wrap.appendChild(body);
     }

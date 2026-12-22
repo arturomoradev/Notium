@@ -1,9 +1,9 @@
-import { openExternal } from "../../../lib/openExternal";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { call, readAttachment } from "../../../lib/ipc/commands";
 import { mdToPlainText } from "../../../lib/plainText";
 import { blockGap } from "./blockWidgets";
 import { imageElement } from "./imageActions";
+import { linkElement } from "./linkActions";
 import { t } from "../../../lib/i18n";
 import {
   attachmentUrlCache,
@@ -209,17 +209,8 @@ export class MarkdownLinkWidget extends WidgetType {
     return other.label === this.label && other.href === this.href;
   }
   toDOM(): HTMLElement {
-    const anchor = document.createElement("a");
-    anchor.className = "cm-rendered-link";
+    const anchor = linkElement(this.href);
     anchor.textContent = this.label;
-    anchor.href = this.href;
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openExternal(this.href);
-    });
     return anchor;
   }
   ignoreEvent(): boolean {

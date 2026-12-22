@@ -23,6 +23,9 @@ export const noteHighlightStyle = HighlightStyle.define([
     color: "var(--syn-property)",
   },
   { tag: [t.tagName, t.meta], color: "var(--syn-tag)" },
+  // The default for these is a dark blue that can't be read on a dark background.
+  { tag: t.url, color: "var(--ed-link, var(--link))" },
+  { tag: [t.labelName, t.contentSeparator], color: "var(--muted)" },
   { tag: [t.operator, t.punctuation, t.bracket], color: "var(--syn-punct)" },
 ]);
 

@@ -4,6 +4,8 @@
 // checker's offsets stay valid in the editor. The rules treat a masked span as
 // an opaque word (crates/notium-core/src/proofread/rules.rs, `MASK`).
 
+import { APP_SCHEMES } from "../links/externalLinks.ts";
+
 /** Language the user set for a text: Spanish, English or automatic (""). */
 export type ProseLang = "" | "es" | "en";
 
@@ -44,6 +46,11 @@ export function inlineLang(line: string): ProseLang | null {
 export const MASK = "\u0000";
 const blank = (s: string): string => MASK.repeat(s.length);
 
+const APP_URL = new RegExp(
+  String.raw`\b(?:mailto|tel|${APP_SCHEMES.join("|")}):(?=[^\s)\]>])[^\s)\]>]+`,
+  "gi",
+);
+
 // Inline spans that are not prose, in the order they are blanked.
 const INLINE: RegExp[] = [
   /(`+)[^\n]*?(?<!`)\1(?!`)/g, // inline code, also ``` `` ``` and ```` ``` ````
@@ -53,6 +60,7 @@ const INLINE: RegExp[] = [
   /\]\([^)\n]*\)/g, // link targets (the link text stays)
   /<[^>\n]+>/g, // HTML tags and autolinks
   /\b(?:https?:\/\/|www\.)[^\s)\]>]+/gi, // bare URLs
+  APP_URL, // `spotify:…`, `mailto:…`
   /[\w.+-]+@[\w-]+\.[\w.-]+/g, // e-mail addresses
   /(?<=^|[\s({;,])#[\p{L}\p{N}_/-]+/gu, // #tags
   /\*\*|__|~~|==/g, // bold, strikethrough and highlight markers

@@ -1,6 +1,6 @@
 {
   "name": "notium",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Notium local-first Markdown note app",
   "type": "module",
   "scripts": {
@@ -11,7 +11,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "verify": "npm run check && npm run lint && npm run test:markdown && npm run test:calc && npm run test:tasks && npm run test:graph && npm run test:export && npm run test:proofread && npm run build",
-    "test:markdown": "node --import ./tools/ts-test-register.mjs --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/markdown-formatting.test.mjs tools/inline-marks.test.mjs",
+    "test:markdown": "node --import ./tools/ts-test-register.mjs --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/markdown-formatting.test.mjs tools/inline-marks.test.mjs tools/latex-highlight.test.mjs tools/external-links.test.mjs",
     "test:graph": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/graph-layout.test.mjs",
     "test:tasks": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/tasks.test.mjs",
     "test:export": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tools/note-export.test.mjs",

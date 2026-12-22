@@ -536,3 +536,33 @@ export function tableColumnAlign(
   const right = d.endsWith(":");
   return left && right ? "center" : right ? "right" : left ? "left" : null;
 }
+
+/**
+ * The text without its Markdown marks, line by line ("Paste as plain text"). Numbered lists,
+ * tables and `_` stay: outside Markdown they are ordinary text (`snake_case`, `1. `).
+ */
+export function stripMarkdown(md: string): string {
+  let fenced = false;
+  const out: string[] = [];
+  for (const line of md.replace(/\r\n?/g, "\n").split("\n")) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) {
+      out.push(line);
+      continue;
+    }
+    out.push(
+      line
+        .replace(/^(\s*)(?:>\s?)+(?:\[![^\]]+\][+-]?\s*)?/, "$1")
+        .replace(/^(\s*)(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?)/, "$1")
+        .replace(/!?\[\[(?:[^\]|]*\|)?([^\]|]+)\]\]/g, "$1")
+        .replace(/!?\[([^\]]+)\]\([^)\s]*\)/g, "$1")
+        .replace(/(\*\*|~~|==)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+        .replace(/(?<![*\w])\*(?=[^\s*])([^*]+?)(?<=\S)\*(?![*\w])/g, "$1")
+        .replace(/`([^`]+)`/g, "$1"),
+    );
+  }
+  return out.join("\n");
+}

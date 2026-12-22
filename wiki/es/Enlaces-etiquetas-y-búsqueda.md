@@ -17,6 +17,8 @@ Al escribir `[[`, `[[#` o `[[Nota#` se abre el autocompletado de notas y seccion
 
 Los enlaces Markdown normales como `[texto](https://example.com)` también funcionan y se abren en el navegador.
 
+Las direcciones pegadas tal cual (`https://…`, `www.…`, `mailto:…` o de apps como `spotify:…`) se ven como enlaces: un clic o toque las abre, y con clic derecho o pulsación larga puedes abrirlas, copiarlas o editarlas. Si pegas una dirección con texto seleccionado, ese texto pasa a ser el enlace.
+
 ## Panel de backlinks
 
 El panel derecho muestra, para la nota abierta:

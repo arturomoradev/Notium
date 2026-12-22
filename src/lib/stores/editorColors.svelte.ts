@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { linkColorOn } from "../links/linkColor";
 
 /**
  * Per-device editor colours (headings, bold, italic, background…) for each theme, plus an
@@ -311,6 +312,7 @@ function appVars(c: Colors, theme: ThemeName): string {
   if (c.bg) {
     out.push(
       `--bg:${c.bg}`,
+      `--link:${linkColorOn(c.bg)}`,
       `--panel:color-mix(in srgb,${c.bg} 94%,${step})`,
       `--panel-2:color-mix(in srgb,${c.bg} 86%,${step})`,
       `--pill-bg:color-mix(in srgb,${c.bg} 84%,${step})`,

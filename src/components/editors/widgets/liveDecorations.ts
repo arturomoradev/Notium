@@ -21,6 +21,14 @@ import {
 } from "./listWidgets";
 import { parseTaskLine, type ParsedTask } from "../../../lib/tasks/taskMeta";
 import { imageProtection } from "./imageActions";
+import { findFormulas, latexTokens } from "./latexHighlight";
+import { linkActions } from "./linkActions";
+import {
+  findBareUrls,
+  findLinks,
+  findMarkdownLinks,
+  type LinkSpan,
+} from "../../../lib/links/externalLinks";
 import { findInlineMarks } from "./inlineMarks";
 import {
   AttachmentWidget,
@@ -72,6 +80,17 @@ export function addInlineMark(
   }
 }
 
+/** Colours the LaTeX `source` that starts at `at` in the document. */
+function addLatexColors(
+  decos: { from: number; to: number; value: Decoration }[],
+  at: number,
+  source: string,
+) {
+  for (const { from, to, kind } of latexTokens(source)) {
+    decos.push(Decoration.mark({ class: `cm-tex cm-tex-${kind}` }).range(at + from, at + to));
+  }
+}
+
 export function buildLiveDecorations(
   state: EditorState,
   mode: MarkdownViewMode,
@@ -98,9 +117,34 @@ export function buildLiveDecorations(
   const decos: { from: number; to: number; value: Decoration }[] = [];
   const doc = state.doc;
 
+  // YAML frontmatter stays raw (its `---` fences are not horizontal rules).
+  let firstLine = 1;
+  if (doc.line(1).text === "---") {
+    const { envelope } = isolateMarkdownFrontmatter(doc.toString());
+    if (envelope) firstLine = doc.lineAt(envelope.length).number;
+  }
+
   if (mode === "source") {
+    const lines: string[] = [];
+    for (let n = firstLine; n <= doc.lines; n++) lines.push(doc.line(n).text);
+    for (const { row, from, to } of findFormulas(lines)) {
+      addLatexColors(decos, doc.line(firstLine + row).from + from, lines[row].slice(from, to));
+    }
+    let inFence = false;
     for (let i = 1; i <= doc.lines; i++) {
       const line = doc.line(i);
+      const fence = /^\s*```/.test(line.text);
+      if (!fence && !inFence) {
+        const code = [...line.text.matchAll(/`[^`\n]+?`/g)].map((c) => [
+          c.index,
+          c.index + c[0].length,
+        ]);
+        for (const url of findBareUrls(line.text)) {
+          if (code.some(([a, b]) => url.from < b && url.to > a)) continue;
+          decos.push(urlMark(line.from, url, false));
+        }
+      }
+      if (fence) inFence = !inFence;
       const wikiRe = /(?<!!)\[\[([^\[\]\n]+)\]\]/g;
       let m: RegExpExecArray | null;
       while ((m = wikiRe.exec(line.text))) {
@@ -121,13 +165,6 @@ export function buildLiveDecorations(
   // Diagrams, display formulas and tables stay rendered; only their edit button shows the source.
   const editable = mode !== "reading";
   const editing = state.field(editingBlockField, false) ?? null;
-
-  // YAML frontmatter stays raw (its `---` fences are not horizontal rules).
-  let firstLine = 1;
-  if (doc.line(1).text === "---") {
-    const { envelope } = isolateMarkdownFrontmatter(doc.toString());
-    if (envelope) firstLine = doc.lineAt(envelope.length).number;
-  }
 
   for (let i = firstLine; i <= doc.lines; i++) {
     const line = doc.line(i);
@@ -152,6 +189,9 @@ export function buildLiveDecorations(
             decos.push(Decoration.line({ class: "cm-code-line" }).range(doc.line(row).from));
           }
           if (persistent && MATH_LANGS.has(lang)) {
+            for (let row = i + 1; row < last; row++) {
+              addLatexColors(decos, doc.line(row).from, doc.line(row).text);
+            }
             decos.push(mathPreview(blockBody(doc, i + 1, last), doc.line(last).to));
           }
         } else {
@@ -196,6 +236,7 @@ export function buildLiveDecorations(
         if (editable && editing?.from === start) {
           for (let row = i; row <= last; row++) {
             decos.push(Decoration.line({ class: "cm-math-source" }).range(doc.line(row).from));
+            addLatexColors(decos, doc.line(row).from, doc.line(row).text);
           }
           decos.push(mathPreview(blockBody(doc, i + 1, last), doc.line(last).to));
         } else {
@@ -225,6 +266,7 @@ export function buildLiveDecorations(
     const editedDisplayMath = editingHere ? /^\s*\$\$([^$\n]*)\$\$\s*$/.exec(text) : null;
     if (editedDisplayMath) {
       decos.push(Decoration.line({ class: "cm-math-source" }).range(start));
+      addLatexColors(decos, start, text);
       decos.push(mathPreview(editedDisplayMath[1], line.to));
       continue;
     }
@@ -398,6 +440,9 @@ export function buildLiveDecorations(
           Decoration.mark({ class: "cm-wiki-link" }).range(start + localFrom, start + localTo),
         );
       }
+      for (const link of findLinks(text, occupied)) {
+        if (link.label === undefined) decos.push(urlMark(start, link, false));
+      }
       continue;
     }
 
@@ -482,18 +527,27 @@ export function buildLiveDecorations(
     }
 
     // 5. External markdown links `[label](https://...)`
-    const linkRe = /(?<!!)\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
-    let linkMatch: RegExpExecArray | null;
-    while ((linkMatch = linkRe.exec(text))) {
-      const localFrom = linkMatch.index;
-      const localTo = linkMatch.index + linkMatch[0].length;
-      if (isOccupied(localFrom, localTo)) continue;
-      occupy(localFrom, localTo);
+    for (const link of findMarkdownLinks(text)) {
+      if (isOccupied(link.from, link.to)) continue;
+      occupy(link.from, link.to);
       decos.push(
         Decoration.replace({
-          widget: new MarkdownLinkWidget(linkMatch[1], linkMatch[2]),
-        }).range(start + localFrom, start + localTo),
+          widget: new MarkdownLinkWidget(link.label!, link.href),
+        }).range(start + link.from, start + link.to),
       );
+    }
+
+    // 5a. URLs written as they are, also `<https://…>` (its brackets are hidden). They keep their
+    // look while the caret touches them, so a link reads as one as soon as it is pasted.
+    for (const url of findBareUrls(text)) {
+      if (isOccupied(url.from, url.to)) continue;
+      const angled = text[url.from - 1] === "<" && text[url.to] === ">";
+      if (angled) {
+        occupy(url.from - 1, url.to + 1);
+        decos.push(Decoration.replace({}).range(start + url.from - 1, start + url.from));
+        decos.push(Decoration.replace({}).range(start + url.to, start + url.to + 1));
+      } else occupy(url.from, url.to);
+      decos.push(urlMark(start, url, mode === "reading"));
     }
 
     // 5b. Inline tags `#tag` (same boundary rules as the core tag scanner)
@@ -549,6 +603,7 @@ export function buildLiveDecorations(
         for (let k = decos.length - 1; k >= lineDecosFrom; k--) {
           const d = decos[k];
           if (!(d.from < d.to && d.from >= start + a && d.to <= start + b)) continue;
+          if (d.value.spec.url) continue;
           if (kept.some(([x, y]) => d.from >= start + x && d.to <= start + y)) continue;
           decos.splice(k, 1);
         }
@@ -562,12 +617,27 @@ export function buildLiveDecorations(
             start + b,
           ),
         );
+        addLatexColors(decos, start + a, text.slice(a, b));
       }
     }
   }
 
   decos.sort((a, b) => a.from - b.from || a.to - b.to);
   return Decoration.set(decos, true);
+}
+
+/**
+ * A URL drawn as a link over its own text. In reading mode it is a real `<a>`, so an exported PDF
+ * keeps it clickable; in the editor a `<span>`, because dragging over an `<a>` drags the link
+ * instead of selecting its text.
+ */
+function urlMark(lineStart: number, url: LinkSpan, anchor: boolean) {
+  return Decoration.mark({
+    class: "cm-rendered-link cm-url",
+    tagName: anchor ? "a" : "span",
+    attributes: { "data-href": url.href, ...(anchor ? { href: url.href } : {}) },
+    url: true,
+  }).range(lineStart + url.from, lineStart + url.to);
 }
 
 const MATH_LANGS = new Set(["math", "latex", "tex"]);
@@ -648,5 +718,5 @@ export function makeLivePreviewField(
     },
     provide: (f) => EditorView.decorations.from(f),
   });
-  return [editingBlockField, field, imageProtection(field), inlineMathPreview(field)];
+  return [editingBlockField, field, imageProtection(field), linkActions, inlineMathPreview(field)];
 }

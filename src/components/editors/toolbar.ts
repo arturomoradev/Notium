@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { t } from "../../lib/i18n";
 import { recalcFormulas } from "./calc/calcExtension";
 import { openLanguageMenu } from "./language";
+import { pasteLink } from "./widgets/linkActions";
 import { sciCalc } from "./calc/sciCalcStore.svelte";
 import {
   cursorCharLeft,
@@ -118,7 +119,9 @@ const cut: ViewCommand = (v) => {
 const paste: ViewCommand = (v) =>
   void navigator.clipboard
     ?.readText()
-    .then((t) => v.dispatch(v.state.replaceSelection(t), { scrollIntoView: true }))
+    .then((t) => {
+      if (!pasteLink(v, t)) v.dispatch(v.state.replaceSelection(t), { scrollIntoView: true });
+    })
     .catch(() => {});
 
 const toggleCalculator: ViewCommand = () => sciCalc.setOpen(!sciCalc.open);

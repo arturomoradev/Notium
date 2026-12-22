@@ -58,6 +58,7 @@ import {
   tableWithValues,
 } from "./calc/tableCalc";
 import { inlineTitle } from "./widgets/inlineTitle";
+import { noteMenu } from "./widgets/noteMenu";
 import { latexCalc } from "./calc/calcExtension";
 import { calcLocale, tableNumberOptions } from "./calc/calcSetting";
 import { proofread } from "./proofread";
@@ -724,6 +725,11 @@ export function mountMarkdown(
     exec: (cmd) => void cmd(view),
   };
 
+  const detachNoteMenu = noteMenu(view, fmt, {
+    reading: () => mode === "reading",
+    notice: (text) => flashNotice(view, text),
+  });
+
   return {
     setContent(text: string) {
       if (view.state.doc.toString() === text) return;
@@ -755,6 +761,7 @@ export function mountMarkdown(
     destroy() {
       destroyed = true;
       closeCustomCompletion();
+      detachNoteMenu();
       view.dom.removeEventListener("focus", onFocus, true);
       view.scrollDOM.removeEventListener("scroll", positionCustomCompletion);
       window.visualViewport?.removeEventListener("resize", onVvResize);
